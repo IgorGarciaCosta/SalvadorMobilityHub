@@ -81,6 +81,10 @@ test("shows a responsive dashboard, filters stations and opens details", async (
   await expect(page.getByRole("textbox", { name: "Buscar estações" })).toHaveCount(1);
   await expect(page.getByRole("banner").getByRole("textbox", { name: "Buscar estações" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Atualizar", exact: true })).toHaveCount(1);
+  await expect(page.locator(".header-search")).toHaveCSS("border-radius", "9999px");
+  await expect(page.locator(".header-actions .location-button")).toHaveCSS("border-radius", "9999px");
+  await expect(page.locator(".header-actions .refresh-button")).toHaveCSS("border-radius", "9999px");
+  await expect(page.locator("body")).toHaveCSS("background-image", /linear-gradient\((?:180deg,\s*)?rgb\(255, 254, 250\).*rgb\(220, 235, 225\)/);
   await expect(page.locator(".map-host")).toBeVisible();
   const mapBox = await page.locator(".map-host").boundingBox();
   expect(mapBox?.height ?? 0).toBeGreaterThan(200);

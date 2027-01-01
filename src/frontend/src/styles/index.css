@@ -1,7 +1,7 @@
 :root {
   font-family: "DM Sans Variable", Arial, sans-serif;
   color: #102e2b;
-  background: #f5f3ee;
+  background: var(--surface);
   font-synthesis: none;
   --ink: #102e2b;
   --muted: #64756e;
@@ -15,7 +15,12 @@
 }
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
-body { margin: 0; min-width: 320px; }
+body {
+  margin: 0;
+  min-width: 320px;
+  min-height: 100dvh;
+  background: linear-gradient(180deg, var(--surface) 0%, #f5f7ef 40%, #dcebe1 100%);
+}
 button, input { font: inherit; }
 button { cursor: pointer; color: inherit; }
 button:disabled { cursor: default; opacity: .55; }
@@ -116,6 +121,15 @@ main {
 .search-field input:focus-visible { outline: 0; }
 .search-field:focus-within { border-color: #16846c; box-shadow: 0 0 0 2px #16846c22; }
 .clear-search { margin: -4px -5px -4px 0; }
+/* Only header controls use a capsule silhouette; map and panel surfaces stay intact. */
+.topbar .header-search,
+.topbar .header-search .clear-search,
+.topbar .header-actions .location-button,
+.topbar .header-actions .refresh-button { border-radius: 9999px; }
+.topbar .header-search:hover:not(:focus-within) { border-color: #a6bdb0; }
+.topbar .header-actions button:hover:not(:disabled) { background: #e8f1e8; border-color: #b7c9bc; }
+.topbar .header-actions button:focus-visible,
+.topbar .header-search .clear-search:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
 .location-button { color: #245683; min-height: 37px; }
 .map-filter-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 0; }
 .filters { display: flex; gap: 5px; flex-wrap: wrap; }
