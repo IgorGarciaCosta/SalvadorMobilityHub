@@ -8,7 +8,7 @@ namespace Mobility.Infrastructure.Ingestion;
 
 public sealed record CollectionResult(bool Succeeded, int TtlSeconds);
 
-/// <summary>Shares one collection pipeline between the local worker, on-demand API and scheduled job.</summary>
+/// <summary>Collection is shared by the local worker and scheduled command, not HTTP requests.</summary>
 public sealed class BikeIngestionService(IServiceScopeFactory scopes, IOptions<GbfsOptions> options,
     TimeProvider clock, ILogger<BikeIngestionService> logger)
 {
@@ -19,41 +19,48 @@ public sealed class BikeIngestionService(IServiceScopeFactory scopes, IOptions<G
     {
         await gate.WaitAsync(ct);
         var interval = options.Value.PollIntervalSeconds;
+        var attemptedAt = clock.GetUtcNow();
         try
         {
-            if (respectInterval && clock.GetUtcNow() < nextAllowedAt)
-                return new(true, interval);
+            if (respectInterval && attemptedAt < nextAllowedAt)
+                return new(true, (int)Math.Ceiling((nextAllowedAt - attemptedAt).TotalSeconds));
 
             using var scope = scopes.CreateScope();
             var store = scope.ServiceProvider.GetRequiredService<IBikeStore>();
+            var provider = scope.ServiceProvider.GetRequiredService<IBikeFeedProvider>();
             if (respectInterval)
             {
                 var state = await store.GetFeedStateAsync(ct);
-                if (state.LastAttemptAt is { } last && clock.GetUtcNow() - last < TimeSpan.FromSeconds(interval))
+                var persisted = await store.GetNextCollectionAtAsync(ct);
+                var minNext = state.LastAttemptAt?.AddSeconds(interval);
+                var next = persisted > minNext || minNext is null ? persisted : minNext;
+                if (next is { } allowedAt && attemptedAt < allowedAt)
                 {
-                    nextAllowedAt = last.AddSeconds(interval);
-                    return new(true, interval);
+                    nextAllowedAt = allowedAt;
+                    logger.LogInformation("Skipping {Feed}: provider polling interval has not elapsed.", provider.Identity.Id);
+                    return new(true, (int)Math.Ceiling((allowedAt - attemptedAt).TotalSeconds));
                 }
             }
 
-            var feed = await scope.ServiceProvider.GetRequiredService<IBikeFeedProvider>().FetchAsync(ct);
-            await store.SaveAsync(feed, clock.GetUtcNow(), ct);
+            var feed = await provider.FetchAsync(ct);
+            var collectedAt = clock.GetUtcNow();
             var ttl = Math.Max(interval, feed.TtlSeconds);
-            nextAllowedAt = clock.GetUtcNow().AddSeconds(ttl);
-            logger.LogInformation("GBFS sync succeeded: {Stations} stations, {Observations} observations.",
-                feed.Stations.Count, feed.Observations.Count);
+            nextAllowedAt = collectedAt.AddSeconds(ttl);
+            await store.SaveAsync(feed, collectedAt, ct, nextAllowedAt);
+            logger.LogInformation("Feed {Feed} sync succeeded: {Stations} stations, {Observations} observations.",
+                provider.Identity.Id, feed.Stations.Count, feed.Observations.Count);
             return new(true, ttl);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
         catch (Exception ex)
         {
             nextAllowedAt = clock.GetUtcNow().AddSeconds(interval);
-            logger.LogWarning(ex, "GBFS sync failed. Keeping the last known data.");
+            logger.LogWarning(ex, "Bike feed sync failed. Keeping the last known data.");
             try
             {
                 using var scope = scopes.CreateScope();
                 await scope.ServiceProvider.GetRequiredService<IBikeStore>()
-                    .RecordFailureAsync(clock.GetUtcNow(), ct);
+                    .RecordFailureAsync(attemptedAt, ct, nextAllowedAt);
             }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
             catch (Exception error) { logger.LogWarning(error, "Could not persist source health."); }

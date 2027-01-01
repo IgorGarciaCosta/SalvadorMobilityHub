@@ -6,12 +6,22 @@
 | Development | develop | Vercel | Render Free | Isolated Neon Free project |
 | Production | main | Vercel | Render Free | Isolated Neon Free project |
 
-Use a separate Neon project for each environment. Render and Neon use Ohio to minimise database latency. No credentials belong in Git or the browser bundle: set each API's `ConnectionStrings__Mobility` in Render's secret environment variables. The API supports a PostgreSQL URL and enforces TLS certificate verification. Set `Cors__AllowedOrigins` to the corresponding HTTPS frontend origin; configure Vercel's `VITE_API_BASE_URL` with the matching Render HTTPS origin.
+Use a separate Neon project for each environment. Set each API's `ConnectionStrings__Mobility` in Render's secret environment variables, and set the matching PostgreSQL connection URL as the repository's `MOBILITY_DEV_DB` or `MOBILITY_PROD_DB` Actions secret. Never place credentials in Git or the browser bundle. Set exact CORS origins and Vercel's matching `VITE_API_BASE_URL`.
 
-Cloud APIs set `Gbfs__BackgroundEnabled=false` and `Gbfs__RefreshOnRead=true`, so an idle service and database can sleep. The read path refreshes the feed at most once per polling interval per API instance and preserves persisted observations if the feed is unavailable. Local Docker keeps the worker enabled. 
+## Release and database lifecycle
 
-The production collector runs as a short one-shot .NET job in GitHub Actions every 30 minutes; it uses the `MOBILITY_PROD_DB` Actions secret, applies EF migrations, saves deduplicated observations and removes snapshots older than 90 days. Manual dispatch is available on main. GitHub scheduling is best-effort; workflows in inactive public repositories may be disabled after 60 days. The development API collects only when accessed. Keep secrets out of fork PR jobs and never run production ingestion from unreviewed branches.
+- CI first builds and tests both applications against an ephemeral PostGIS database.
+- Pushes to `develop` or protected `main` run the migration release job after tests. It runs `--migrate-only` against the environment's own database and performs an initial collection. Web/API startup and scheduled collectors never migrate the schema.
+- Render uses `checksPass` and the `/health/ready` endpoint (database connectivity and pending migrations). Vercel's Git integration deploys the frontend separately; changes must keep the API compatible with the previous frontend during rollout.
+- Deploy and test in development before opening or merging the production PR. Check both services' commit and health; never bypass protection on main. Schema changes must be additive/compatible for rolling deployments; roll back the application first if necessary, and preserve existing historical data. Do not run down migrations automatically.
+- The dedicated database and provider access are not available to fork PR workflows. A missing secret fails the deployment gate instead of falling back into the other environment.
 
-CI runs tests against a dedicated ephemeral test database, never a cloud database. Render's blueprint sets `autoDeployTrigger: checksPass`. Vercel Git deployment uses main for production and develop for preview. Require passing CI checks before merging to main. Vercel preview domains can remain protected. 
+## Collection and data freshness
 
-Free Render services share the workspace's monthly instance-hour allowance and cold start on access after idle. Neon has per-project compute/storage quotas. Monitor usage; if limits are approached, reduce collection frequency, shorten retention or export old data before changing plans. Map tiles are low-volume only, with required attribution. Configure a compliant production tile service before significant traffic. No paid plans are required by this configuration.
+Cloud APIs have `Gbfs__BackgroundEnabled=false`; GET requests read stored observations, never trigger provider polling or write to the database. A 10-second process cache keeps repeated reads cheap. The local worker still runs continuously when explicitly enabled.
+
+GitHub Actions schedules production collections four times an hour (at :07, :22, :37, :52) and development once an hour. Manual dispatch is available for each environment. Per-environment concurrency serializes migrations and collection, persisted timestamps enforce the GBFS TTL across runs, and the source timestamp deduplicates observations. Retention is 90 days; missing samples are real gaps. The schedule is best-effort, and workflows in inactive public repositories may be disabled after 60 days.
+
+The dashboard marks data older than five minutes as stale, even if this happens between normal collection runs. This is deliberate: periodic sampling is not guaranteed real-time availability. At 15-minute intervals, a production collector running 96 times/day and waking the Neon compute for five minutes each time would use approximately 61 CU-hours/month at 0.25 CU (31-day estimate; excluding actual execution time and all API traffic). Development's hourly cadence would use approximately 15.5 CU-hours on the same assumptions. These are estimates, not provisioning guarantees. Check Neon/Render usage and adjust cadence or retention before hitting free limits; never automatically upgrade plans.
+
+Free Render services share the workspace's monthly instance-hour allowance and have cold starts. Use a compliant licensed map style before significant public traffic. No paid services are required.

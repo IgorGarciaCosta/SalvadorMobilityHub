@@ -8,7 +8,7 @@ services:
     dockerContext: ./src/backend
     dockerfilePath: ./src/backend/Mobility.Api/Dockerfile
     autoDeployTrigger: checksPass
-    healthCheckPath: /health/live
+    healthCheckPath: /health/ready
     envVars:
       - key: ConnectionStrings__Mobility
         sync: false
@@ -16,12 +16,8 @@ services:
         sync: false
       - key: ASPNETCORE_HTTP_PORTS
         value: "10000"
-      - key: Database__ApplyMigrations
-        value: "true"
       - key: Gbfs__BackgroundEnabled
         value: "false"
-      - key: Gbfs__RefreshOnRead
-        value: "true"
   - type: web
     name: salvador-mobility-api-dev
     runtime: docker
@@ -31,7 +27,7 @@ services:
     dockerContext: ./src/backend
     dockerfilePath: ./src/backend/Mobility.Api/Dockerfile
     autoDeployTrigger: checksPass
-    healthCheckPath: /health/live
+    healthCheckPath: /health/ready
     envVars:
       - key: ConnectionStrings__Mobility
         sync: false
@@ -39,9 +35,5 @@ services:
         sync: false
       - key: ASPNETCORE_HTTP_PORTS
         value: "10000"
-      - key: Database__ApplyMigrations
-        value: "true"
       - key: Gbfs__BackgroundEnabled
         value: "false"
-      - key: Gbfs__RefreshOnRead
-        value: "true"

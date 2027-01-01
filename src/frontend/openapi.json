@@ -1,0 +1,479 @@
+{
+  "openapi": "3.1.1",
+  "info": {
+    "title": "Mobility.Api | v1",
+    "version": "1.0.0"
+  },
+  "servers": [
+    {
+      "url": "http://127.0.0.1:50791/"
+    }
+  ],
+  "paths": {
+    "/health/live": {
+      "get": {
+        "tags": [
+          "Mobility.Api"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/health/ready": {
+      "get": {
+        "tags": [
+          "Mobility.Api"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          }
+        }
+      }
+    },
+    "/api/v1/bikes/network": {
+      "get": {
+        "tags": [
+          "Bike Salvador"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BikeNetworkResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/bikes/stations": {
+      "get": {
+        "tags": [
+          "Bike Salvador"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/StationResponse"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/bikes/stations/{id}": {
+      "get": {
+        "tags": [
+          "Bike Salvador"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StationResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          }
+        }
+      }
+    },
+    "/api/v1/bikes/summary": {
+      "get": {
+        "tags": [
+          "Bike Salvador"
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NetworkSummary"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/bikes/stations/{id}/history": {
+      "get": {
+        "tags": [
+          "Bike Salvador"
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "to",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "intervalMinutes",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StationHistoryResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found"
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Availability": {
+        "enum": [
+          "Unknown",
+          "Unavailable",
+          "Empty",
+          "Full",
+          "Limited",
+          "Available"
+        ]
+      },
+      "BikeNetworkResponse": {
+        "required": [
+          "stations",
+          "summary",
+          "source",
+          "isStale",
+          "generatedAt"
+        ],
+        "type": "object",
+        "properties": {
+          "stations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StationResponse"
+            }
+          },
+          "summary": {
+            "$ref": "#/components/schemas/NetworkSummary"
+          },
+          "source": {
+            "$ref": "#/components/schemas/FeedState"
+          },
+          "isStale": {
+            "type": "boolean"
+          },
+          "generatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "FeedState": {
+        "required": [
+          "lastSuccessAt",
+          "lastFeedUpdatedAt",
+          "lastAttemptAt",
+          "lastAttemptSucceeded"
+        ],
+        "type": "object",
+        "properties": {
+          "lastSuccessAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "lastFeedUpdatedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "lastAttemptAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "lastAttemptSucceeded": {
+            "type": "boolean"
+          }
+        }
+      },
+      "NetworkSummary": {
+        "required": [
+          "stations",
+          "operationalStations",
+          "bikes",
+          "docks",
+          "empty",
+          "full",
+          "staleStations"
+        ],
+        "type": "object",
+        "properties": {
+          "stations": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "operationalStations": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "bikes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "docks": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "empty": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "full": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "staleStations": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "StationHistoryPoint": {
+        "required": [
+          "bucketStart",
+          "averageBikes",
+          "averageDocks",
+          "samples"
+        ],
+        "type": "object",
+        "properties": {
+          "bucketStart": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "averageBikes": {
+            "type": "number",
+            "format": "double"
+          },
+          "averageDocks": {
+            "type": "number",
+            "format": "double"
+          },
+          "samples": {
+            "type": "integer",
+            "format": "int32"
+          }
+        }
+      },
+      "StationHistoryResponse": {
+        "required": [
+          "stationId",
+          "from",
+          "to",
+          "intervalMinutes",
+          "points"
+        ],
+        "type": "object",
+        "properties": {
+          "stationId": {
+            "type": "string"
+          },
+          "from": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "to": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "intervalMinutes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "points": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/StationHistoryPoint"
+            }
+          }
+        }
+      },
+      "StationResponse": {
+        "required": [
+          "id",
+          "name",
+          "address",
+          "latitude",
+          "longitude",
+          "capacity",
+          "bikes",
+          "docks",
+          "isInstalled",
+          "isRenting",
+          "isReturning",
+          "reportedAt",
+          "availability",
+          "isStale"
+        ],
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "address": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "latitude": {
+            "type": "number",
+            "format": "double"
+          },
+          "longitude": {
+            "type": "number",
+            "format": "double"
+          },
+          "capacity": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "bikes": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "docks": {
+            "type": [
+              "null",
+              "integer"
+            ],
+            "format": "int32"
+          },
+          "isInstalled": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "isRenting": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "isReturning": {
+            "type": [
+              "null",
+              "boolean"
+            ]
+          },
+          "reportedAt": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "availability": {
+            "$ref": "#/components/schemas/Availability"
+          },
+          "isStale": {
+            "type": "boolean"
+          }
+        }
+      }
+    }
+  },
+  "tags": [
+    {
+      "name": "Mobility.Api"
+    },
+    {
+      "name": "Bike Salvador"
+    }
+  ]
+}

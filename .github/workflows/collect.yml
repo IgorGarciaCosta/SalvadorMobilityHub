@@ -1,23 +1,30 @@
 name: Collect Bike Salvador
 on:
   schedule:
-    - cron: '7,37 * * * *'
+    - cron: '7 * * * *'
+    - cron: '22,37,52 * * * *'
   workflow_dispatch:
+    inputs:
+      target:
+        description: Environment
+        required: true
+        type: choice
+        options: [production, development]
 permissions:
   contents: read
-concurrency:
-  group: collect-bikes-production
-  cancel-in-progress: false
 jobs:
-  collect:
-    if: github.ref == 'refs/heads/main'
+  production:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'schedule' || inputs.target == 'production')
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
+    concurrency:
+      group: mobility-db-production
+      cancel-in-progress: false
     env:
       ConnectionStrings__Mobility: ${{ secrets.MOBILITY_PROD_DB }}
-      Database__ApplyMigrations: 'true'
       Database__SnapshotRetentionDays: '90'
       Gbfs__BackgroundEnabled: 'false'
+      Gbfs__PollIntervalSeconds: '60'
     steps:
       - uses: actions/checkout@v4
         with:
@@ -28,4 +35,28 @@ jobs:
       - name: Collect one observation and enforce retention
         run: |
           test -n "$ConnectionStrings__Mobility" || { echo "Configure MOBILITY_PROD_DB in repository secrets."; exit 1; }
+          dotnet run --project src/backend/Mobility.Api -c Release --no-launch-profile -- --collect-once
+  development:
+    if: (github.event_name == 'schedule' && github.event.schedule == '7 * * * *') || (github.event_name == 'workflow_dispatch' && inputs.target == 'development' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    concurrency:
+      group: mobility-db-development
+      cancel-in-progress: false
+    env:
+      ConnectionStrings__Mobility: ${{ secrets.MOBILITY_DEV_DB }}
+      Database__SnapshotRetentionDays: '90'
+      Gbfs__BackgroundEnabled: 'false'
+      Gbfs__PollIntervalSeconds: '60'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: develop
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Collect one observation and enforce retention
+        run: |
+          test -n "$ConnectionStrings__Mobility" || { echo "Configure MOBILITY_DEV_DB in repository secrets."; exit 1; }
           dotnet run --project src/backend/Mobility.Api -c Release --no-launch-profile -- --collect-once

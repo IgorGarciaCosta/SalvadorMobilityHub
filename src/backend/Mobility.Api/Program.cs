@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using System.Threading.RateLimiting;
+using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
 using Mobility.Application.Bikes;
@@ -8,10 +9,12 @@ using Mobility.Infrastructure.Persistence;
 using Mobility.Infrastructure.Providers;
 
 var collectOnce = args.Contains("--collect-once", StringComparer.Ordinal);
-var builder = WebApplication.CreateBuilder(args.Where(x => x != "--collect-once").ToArray());
+var migrateOnly = args.Contains("--migrate-only", StringComparer.Ordinal);
+if (collectOnce && migrateOnly) throw new ArgumentException("Choose only one command.");
+var builder = WebApplication.CreateBuilder(args.Where(x => x is not "--collect-once" and not "--migrate-only").ToArray());
 builder.Services.AddProblemDetails();
 builder.Services.AddOpenApi();
-builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
+builder.Services.ConfigureHttpJsonOptions(o => { o.SerializerOptions.Converters.Add(new JsonStringEnumConverter()); o.SerializerOptions.NumberHandling = JsonNumberHandling.Strict; });
 builder.Services.AddSingleton(TimeProvider.System);
 builder.Services.AddOptions<GbfsOptions>().BindConfiguration("Gbfs")
     .Validate(o => Uri.TryCreate(o.BaseUrl, UriKind.Absolute, out var uri) &&
@@ -35,7 +38,7 @@ builder.Services.AddHttpClient<IBikeFeedProvider, GbfsClient>((services, http) =
     http.DefaultRequestHeaders.UserAgent.ParseAdd("SalvadorMobilityHub/0.1 (+https://github.com/IgorGarciaCosta/SalvadorMobilityHub)");
 });
 builder.Services.AddSingleton<BikeIngestionService>();
-if (!collectOnce && builder.Configuration.GetValue("Gbfs:BackgroundEnabled", true))
+if (!collectOnce && !migrateOnly && builder.Configuration.GetValue("Gbfs:BackgroundEnabled", true))
     builder.Services.AddHostedService<BikeIngestionWorker>();
 var origins = (builder.Configuration["Cors:AllowedOrigins"] ?? "")
     .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
@@ -48,22 +51,21 @@ builder.Services.AddRateLimiter(options =>
         context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 120, Window = TimeSpan.FromMinutes(1) }));
 });
+builder.Services.AddOutputCache(options =>
+    options.AddPolicy("bike-read", policy => policy.Expire(TimeSpan.FromSeconds(10))));
 
 var app = builder.Build();
-app.UseExceptionHandler();
-app.UseCors();
-app.UseRateLimiter();
-
-if (app.Configuration.GetValue<bool>("Database:ApplyMigrations"))
+if (migrateOnly)
 {
+    // Schema changes are an explicit release operation, never a side effect of startup.
     await using var scope = app.Services.CreateAsyncScope();
     await scope.ServiceProvider.GetRequiredService<MobilityDbContext>().Database.MigrateAsync();
+    return;
 }
 
 if (collectOnce)
 {
-    // A one-shot process can be scheduled externally without keeping the web service awake.
-    var result = await app.Services.GetRequiredService<BikeIngestionService>().CollectAsync(false, default);
+    var result = await app.Services.GetRequiredService<BikeIngestionService>().CollectAsync(true, default);
     if (!result.Succeeded) Environment.ExitCode = 1;
     else if (app.Configuration.GetValue<int>("Database:SnapshotRetentionDays") is >= 30 and <= 365)
     {
@@ -77,29 +79,44 @@ if (collectOnce)
     return;
 }
 
-var refreshOnRead = app.Configuration.GetValue<bool>("Gbfs:RefreshOnRead");
-async Task<BikeNetworkResponse> ReadNetwork(BikeService service, BikeIngestionService ingestion, CancellationToken ct)
-{
-    if (refreshOnRead) await ingestion.CollectAsync(true, ct);
-    return await service.GetNetworkAsync(ct);
-}
-
+app.UseExceptionHandler();
+app.UseCors();
+app.UseRateLimiter();
+app.UseOutputCache();
 if (app.Environment.IsDevelopment()) app.MapOpenApi();
 app.MapGet("/health/live", () => Results.Ok(new { status = "healthy" }));
 app.MapGet("/health/ready", async (MobilityDbContext db, CancellationToken ct) =>
-    await db.Database.CanConnectAsync(ct) ? Results.Ok(new { status = "ready" }) :
-        Results.StatusCode(StatusCodes.Status503ServiceUnavailable));
-var bikes = app.MapGroup("/api/v1/bikes").RequireRateLimiting("read-api").WithTags("Bike Salvador");
-bikes.MapGet("/network", (BikeService service, BikeIngestionService ingestion, CancellationToken ct) =>
-    ReadNetwork(service, ingestion, ct));
-bikes.MapGet("/stations", async (BikeService service, BikeIngestionService ingestion, CancellationToken ct) =>
-    (await ReadNetwork(service, ingestion, ct)).Stations);
-bikes.MapGet("/stations/{id}", async (string id, BikeService service, BikeIngestionService ingestion, CancellationToken ct) =>
 {
-    var station = (await ReadNetwork(service, ingestion, ct)).Stations.FirstOrDefault(s => s.Id == id);
-    return station is null ? Results.NotFound() : Results.Ok(station);
+    try
+    {
+        return await db.Database.CanConnectAsync(ct) && !(await db.Database.GetPendingMigrationsAsync(ct)).Any()
+            ? Results.Ok(new { status = "ready" }) : Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+    }
+    catch (Exception) when (!ct.IsCancellationRequested)
+    {
+        return Results.StatusCode(StatusCodes.Status503ServiceUnavailable);
+    }
 });
-bikes.MapGet("/summary", async (BikeService service, BikeIngestionService ingestion, CancellationToken ct) =>
-    (await ReadNetwork(service, ingestion, ct)).Summary);
+var bikes = app.MapGroup("/api/v1/bikes").RequireRateLimiting("read-api").WithTags("Bike Salvador");
+bikes.MapGet("/network", (BikeService service, CancellationToken ct) =>
+    service.GetNetworkAsync(ct)).CacheOutput("bike-read");
+bikes.MapGet("/stations", (BikeService service, CancellationToken ct) =>
+    service.GetStationsAsync(ct)).CacheOutput("bike-read");
+bikes.MapGet("/stations/{id}", async Task<Results<Ok<StationResponse>, NotFound>> (string id, BikeService service, CancellationToken ct) =>
+{
+    var station = await service.GetStationAsync(id, ct);
+    return station is null ? TypedResults.NotFound() : TypedResults.Ok(station);
+}).CacheOutput("bike-read");
+bikes.MapGet("/summary", (BikeService service, CancellationToken ct) =>
+    service.GetSummaryAsync(ct)).CacheOutput("bike-read");
+bikes.MapGet("/stations/{id}/history", async Task<Results<Ok<StationHistoryResponse>, NotFound, BadRequest<string>>> (
+    string id, DateTimeOffset from, DateTimeOffset to, int intervalMinutes, BikeService service, CancellationToken ct) =>
+{
+    if (!BikeService.IsValidHistoryRange(from, to, intervalMinutes))
+        return TypedResults.BadRequest("Choose a range of at most 90 days and 2,048 buckets (15, 60 or 1440 minute intervals).");
+
+    var history = await service.GetHistoryAsync(id, from.ToUniversalTime(), to.ToUniversalTime(), intervalMinutes, ct);
+    return history is null ? TypedResults.NotFound() : TypedResults.Ok(history);
+}).CacheOutput("bike-read");
 
 await app.RunAsync();

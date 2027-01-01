@@ -75,7 +75,7 @@ test("shows a responsive dashboard, filters stations and opens details", async (
   await expect(
     page.getByRole("heading", { name: "Explore Salvador de bike." }),
   ).toBeVisible();
-  await expect(page.getByText("Dados ao vivo")).toBeVisible();
+  await expect(page.getByText("Dados recentes")).toBeVisible();
   await expect(page.locator(".map-host")).toBeVisible();
   const mapBox = await page.locator(".map-host").boundingBox();
   expect(mapBox?.height ?? 0).toBeGreaterThan(200);
@@ -123,7 +123,7 @@ test("reports API failure rather than fake availability", async ({ page }) => {
   await expect(page.getByText(/Não foi possível consultar a API/)).toBeVisible({
     timeout: 15000,
   });
-  await expect(page.getByText("Dados ao vivo")).toHaveCount(0);
+  await expect(page.getByText("Dados recentes")).toHaveCount(0);
 });
 
 test("locates the user, sorts by distance, respects rental filters and clears", async ({ page, context }) => {

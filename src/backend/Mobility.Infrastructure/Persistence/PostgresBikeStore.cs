@@ -1,3 +1,5 @@
+using System.Data;
+using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 using Mobility.Application.Bikes;
 using Mobility.Domain.Bikes;
@@ -7,17 +9,25 @@ namespace Mobility.Infrastructure.Persistence;
 
 public sealed class PostgresBikeStore(MobilityDbContext db) : IBikeStore
 {
-    private const string FeedId = "bike-salvador";
+    private static readonly string FeedId = BikeFeedIdentity.Salvador.Id;
 
-    public async Task SaveAsync(BikeFeed feed, DateTimeOffset collectedAt, CancellationToken ct)
+    public async Task SaveAsync(BikeFeed feed, DateTimeOffset collectedAt, CancellationToken ct, DateTimeOffset? nextCollectionAt = null)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         // Serialize writers so a second API replica cannot ingest the same feed concurrently.
         await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(6872401)", ct);
         var state = await GetOrCreateStateAsync(ct);
-        state.LastAttemptAt = collectedAt;
-        state.LastAttemptSucceeded = true;
-        state.LastSuccessAt = collectedAt;
+        var attemptTime = Truncate(collectedAt);
+        // An older completion must not overwrite the outcome of a more recent attempt.
+        if (state.LastAttemptAt is null || state.LastAttemptAt <= attemptTime)
+        {
+            state.LastAttemptAt = attemptTime;
+            state.LastAttemptSucceeded = true;
+            if (nextCollectionAt is { } next && (state.NextCollectionAt is null || next > state.NextCollectionAt))
+                state.NextCollectionAt = Truncate(next);
+        }
+        if (state.LastSuccessAt is null || state.LastSuccessAt < attemptTime)
+            state.LastSuccessAt = attemptTime;
         if (state.LastFeedUpdatedAt is not null && Truncate(feed.UpdatedAt) < state.LastFeedUpdatedAt)
         {
             await db.SaveChangesAsync(ct);
@@ -74,13 +84,19 @@ public sealed class PostgresBikeStore(MobilityDbContext db) : IBikeStore
         await transaction.CommitAsync(ct);
     }
 
-    public async Task RecordFailureAsync(DateTimeOffset attemptedAt, CancellationToken ct)
+    public async Task RecordFailureAsync(DateTimeOffset attemptedAt, CancellationToken ct, DateTimeOffset? nextCollectionAt = null)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await db.Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(6872401)", ct);
         var state = await GetOrCreateStateAsync(ct);
-        state.LastAttemptAt = attemptedAt;
-        state.LastAttemptSucceeded = false;
+        var attemptTime = Truncate(attemptedAt);
+        if (state.LastAttemptAt is null || state.LastAttemptAt < attemptTime)
+        {
+            state.LastAttemptAt = attemptTime;
+            state.LastAttemptSucceeded = false;
+            if (nextCollectionAt is { } next && (state.NextCollectionAt is null || next > state.NextCollectionAt))
+                state.NextCollectionAt = Truncate(next);
+        }
         await db.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
     }
@@ -97,15 +113,78 @@ public sealed class PostgresBikeStore(MobilityDbContext db) : IBikeStore
         return state;
     }
 
-    public async Task<IReadOnlyList<StationView>> ListAsync(CancellationToken ct)
+    private static readonly Expression<Func<BikeStation, StationView>> StationProjection = s =>
+        new(new(s.Id, s.Name, s.Address, s.Location.Y, s.Location.X, s.Capacity),
+            s.Status == null ? null : new(s.Id, s.Status.Bikes, s.Status.Docks, s.Status.IsInstalled,
+                s.Status.IsRenting, s.Status.IsReturning, s.Status.ReportedAt));
+
+    private IQueryable<BikeStation> ListedStations => db.Stations.AsNoTracking().Where(s => s.IsListed);
+
+    public async Task<BikeNetworkSnapshot> GetNetworkSnapshotAsync(CancellationToken ct)
     {
-        var stations = await db.Stations.AsNoTracking().Include(s => s.Status)
-            .Where(s => s.IsListed).ToListAsync(ct);
-        return stations.Select(s => new StationView(
-            new(s.Id, s.Name, s.Address, s.Location.Y, s.Location.X, s.Capacity),
-            s.Status is null ? null : new(s.Id, s.Status.Bikes, s.Status.Docks, s.Status.IsInstalled,
-                s.Status.IsRenting, s.Status.IsReturning, s.Status.ReportedAt))).ToArray();
+        // Keep metadata, observations and feed health from the same committed collection.
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);
+        var stations = await ListAsync(ct);
+        var source = await GetFeedStateAsync(ct);
+        await transaction.CommitAsync(ct);
+        return new(stations, source);
     }
+
+    public async Task<IReadOnlyList<StationView>> ListAsync(CancellationToken ct) =>
+        await ListedStations.Select(StationProjection).ToListAsync(ct);
+
+    public Task<StationView?> GetStationAsync(string id, CancellationToken ct) =>
+        ListedStations.Where(s => s.Id == id).Select(StationProjection).SingleOrDefaultAsync(ct);
+
+    public async Task<NetworkSummary> GetSummaryAsync(DateTimeOffset cutoff, bool feedStale, CancellationToken ct)
+    {
+        if (feedStale)
+        {
+            var count = await ListedStations.CountAsync(ct);
+            return new(count, 0, 0, 0, 0, 0, count);
+        }
+
+        // Aggregate in PostgreSQL instead of loading coordinates and all station metadata.
+        var result = await ListedStations
+            .Select(s => new
+            {
+                Stale = s.Status == null || s.Status.ReportedAt < cutoff,
+                Operational = s.Status != null && s.Status.ReportedAt >= cutoff &&
+                    s.Status.IsInstalled && s.Status.IsRenting && s.Status.IsReturning,
+                Bikes = s.Status == null ? 0 : s.Status.Bikes,
+                Docks = s.Status == null ? 0 : s.Status.Docks
+            })
+            .GroupBy(_ => 1)
+            .Select(g => new NetworkSummary(g.Count(), g.Count(s => s.Operational),
+                g.Sum(s => s.Operational ? s.Bikes : 0), g.Sum(s => s.Operational ? s.Docks : 0),
+                g.Count(s => s.Operational && s.Bikes == 0), g.Count(s => s.Operational && s.Docks == 0),
+                g.Count(s => s.Stale)))
+            .SingleOrDefaultAsync(ct);
+        return result ?? new(0, 0, 0, 0, 0, 0, 0);
+    }
+
+    public async Task<IReadOnlyList<StationHistoryPoint>?> GetHistoryAsync(string id, DateTimeOffset from,
+        DateTimeOffset to, int intervalMinutes, CancellationToken ct)
+    {
+        if (!await db.Stations.AsNoTracking().AnyAsync(s => s.Id == id, ct))
+            return null;
+
+        // date_bin groups only observed samples into UTC buckets; gaps remain absent.
+        return await db.Database.SqlQuery<StationHistoryPoint>($"""
+            SELECT date_bin(make_interval(mins => {intervalMinutes}), "ReportedAt", TIMESTAMPTZ '1970-01-01 00:00:00+00') AS "BucketStart",
+                   AVG("Bikes")::double precision AS "AverageBikes",
+                   AVG("Docks")::double precision AS "AverageDocks",
+                   COUNT(*)::integer AS "Samples"
+            FROM bike_station_snapshots
+            WHERE "StationId" = {id} AND "ReportedAt" >= {from} AND "ReportedAt" < {to}
+            GROUP BY 1
+            ORDER BY 1
+            """).ToListAsync(ct);
+    }
+
+    public Task<DateTimeOffset?> GetNextCollectionAtAsync(CancellationToken ct) =>
+        db.FeedStates.AsNoTracking().Where(s => s.Id == FeedId)
+            .Select(s => s.NextCollectionAt).SingleOrDefaultAsync(ct);
 
     public async Task<FeedState> GetFeedStateAsync(CancellationToken ct)
     {

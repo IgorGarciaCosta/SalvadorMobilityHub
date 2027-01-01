@@ -16,6 +16,16 @@ services:
       timeout: 4s
       retries: 15
     restart: unless-stopped
+  migrate:
+    build:
+      context: ./src/backend
+      dockerfile: Mobility.Api/Dockerfile
+    command: ["--migrate-only"]
+    environment:
+      ConnectionStrings__Mobility: "Host=db;Database=mobility;Username=mobility;Password=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}"
+    depends_on:
+      db:
+        condition: service_healthy
   api:
     build:
       context: ./src/backend
@@ -23,12 +33,14 @@ services:
     environment:
       ASPNETCORE_HTTP_PORTS: 8080
       ConnectionStrings__Mobility: "Host=db;Database=mobility;Username=mobility;Password=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}"
-      Database__ApplyMigrations: "true"
+      Gbfs__BackgroundEnabled: "true"
     ports:
       - "127.0.0.1:5080:8080"
     depends_on:
       db:
         condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     restart: unless-stopped
   frontend:
     build:

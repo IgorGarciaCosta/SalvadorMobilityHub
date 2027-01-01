@@ -5,6 +5,8 @@ namespace Mobility.Infrastructure.Providers;
 
 public sealed class GbfsClient(HttpClient http) : IBikeFeedProvider
 {
+    public MobilityFeedIdentity Identity => BikeFeedIdentity.Salvador;
+
     public async Task<BikeFeed> FetchAsync(CancellationToken cancellationToken)
     {
         var information = http.GetStringAsync("station_information", cancellationToken);
