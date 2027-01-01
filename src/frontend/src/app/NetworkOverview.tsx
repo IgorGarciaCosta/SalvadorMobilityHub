@@ -1,15 +1,22 @@
-import { Bike, CircleAlert, MapPin, ParkingCircle, RefreshCw, WifiOff } from "lucide-react";
+import { Bike, CircleAlert, LocateFixed, MapPin, ParkingCircle, RefreshCw, Search, WifiOff, X } from "lucide-react";
 import type { ReactNode } from "react";
 import type { BikeNetwork } from "../features/bikes/types";
 import { formatTime } from "../features/bikes/availability";
 import { lastKnownSummary, type NetworkStatus } from "../features/bikes/networkStatus";
 
-export function Topbar() {
+export function Topbar({ term, onSearch, locating, onLocate, isFetching, onRefresh }: {
+  term: string;
+  onSearch: (term: string) => void;
+  locating: boolean;
+  onLocate: () => void;
+  isFetching: boolean;
+  onRefresh: () => void;
+}) {
   return (
     <header className="topbar">
       <div className="brand">
         <div className="brand-mark" aria-hidden>
-          <svg width="34" height="34" viewBox="0 0 36 36" fill="none">
+          <svg width="29" height="29" viewBox="0 0 36 36" fill="none">
             <path d="M7 3.5C15 6 8 13 13.5 18C19 23 11 28 15 32" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" opacity=".45"/>
             <path d="M21.5 5.5L27.5 11L21 19L26.5 29" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"/>
             <circle cx="21.5" cy="5.5" r="2.6" fill="currentColor"/>
@@ -18,12 +25,23 @@ export function Topbar() {
             <path d="M3.5 22.5H8M4 26.5H8.5" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" opacity=".45"/>
           </svg>
         </div>
-        <div>
-          <h1 className="brand-name">Salvador<span>Mobility</span></h1>
-          <span className="brand-caption">Mapa da mobilidade urbana</span>
-        </div>
+        <h1 className="brand-name">Salvador <span>Mobility</span></h1>
       </div>
-      <div className="header-location"><MapPin size={15} aria-hidden /><span>Salvador, Bahia</span></div>
+      <div className="search-field header-search" role="search">
+        <Search size={19} aria-hidden />
+        <input aria-label="Buscar estações" placeholder="Buscar estação ou endereço" value={term} onChange={event => onSearch(event.target.value)} />
+        {term && <button type="button" className="icon-button clear-search" aria-label="Limpar busca" onClick={() => onSearch("")}><X size={17} aria-hidden /></button>}
+      </div>
+      <div className="header-actions">
+        <button type="button" className="location-button" title="Minha localização" disabled={locating} onClick={onLocate}>
+          <LocateFixed size={19} aria-hidden />
+          <span>{locating ? "Localizando..." : "Minha localização"}</span>
+        </button>
+        <button type="button" className="refresh-button network-refresh" title="Atualizar" disabled={isFetching} onClick={onRefresh} aria-label="Atualizar">
+          <RefreshCw size={18} className={isFetching ? "spinning" : ""} aria-hidden />
+          <span>{isFetching ? "Atualizando..." : "Atualizar"}</span>
+        </button>
+      </div>
     </header>
   );
 }
@@ -33,11 +51,9 @@ interface OverviewProps {
   status: NetworkStatus;
   pending: boolean;
   isError: boolean;
-  isFetching: boolean;
-  onRefresh: () => void;
 }
 
-export function NetworkOverview({ data, status, pending, isError, isFetching, onRefresh }: OverviewProps) {
+export function NetworkOverview({ data, status, pending, isError }: OverviewProps) {
   const summary = lastKnownSummary(data?.stations ?? []);
   const fresh = status === "fresh" && !data?.summary.staleStations;
   const notice = isError
@@ -68,9 +84,6 @@ export function NetworkOverview({ data, status, pending, isError, isFetching, on
           <Metric icon={<MapPin size={16}/>} label="Estações operacionais" value={summary.known ? summary.operational + "/" + summary.known : "—"} tone="neutral" />
           <Metric icon={<CircleAlert size={16}/>} label="Estações sem bicicletas" value={summary.known ? summary.empty : "—"} tone="alert" />
         </section>
-        <button type="button" className="refresh-button network-refresh" disabled={isFetching} onClick={onRefresh} aria-label="Atualizar">
-          <RefreshCw size={17} className={isFetching ? "spinning" : ""} aria-hidden /><span>{isFetching ? "Atualizando..." : "Atualizar"}</span>
-        </button>
       </div>
       <div className="network-caption">
         <span>{fresh ? "Leituras recentes" : "Últimas leituras"} · {summary.known}/{data?.stations.length ?? 0} estações com leitura</span>

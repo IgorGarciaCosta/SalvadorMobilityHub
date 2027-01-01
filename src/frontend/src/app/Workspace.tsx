@@ -1,5 +1,5 @@
-import { lazy, Suspense, useRef, useState, type KeyboardEvent } from "react";
-import { ChartNoAxesCombined, ChevronDown, ChevronUp, List, LocateFixed, MapPin, Search, X } from "lucide-react";
+import { lazy, Suspense, useRef, useState, type KeyboardEvent, type Dispatch, type SetStateAction } from "react";
+import { ChartNoAxesCombined, ChevronDown, ChevronUp, List, MapPin } from "lucide-react";
 import { filterOptions, type StationFilter } from "../features/bikes/availability";
 import { formatDistance } from "../features/bikes/proximity";
 import { StationDetail, StationList } from "../features/bikes/StationList";
@@ -14,11 +14,15 @@ const StationHistoryPanel = lazy(() =>
 );
 
 type Dashboard = ReturnType<typeof useBikeDashboard>;
-type View = "stations" | "history";
+export type View = "stations" | "history";
 
-export function Workspace({ dashboard: d }: { dashboard: Dashboard }) {
-  const [requestedView, setRequestedView] = useState<View>("stations");
-  const [expanded, setExpanded] = useState(false);
+export function Workspace({ dashboard: d, requestedView, setRequestedView, expanded, setExpanded }: {
+  dashboard: Dashboard;
+  requestedView: View;
+  setRequestedView: Dispatch<SetStateAction<View>>;
+  expanded: boolean;
+  setExpanded: Dispatch<SetStateAction<boolean>>;
+}) {
   const [historySelection, setHistorySelection] = useState<HistorySelection>(() => ({ period: "24h", asOf: Date.now() }));
   const stationTab = useRef<HTMLButtonElement>(null);
   const historyTab = useRef<HTMLButtonElement>(null);
@@ -57,9 +61,7 @@ export function Workspace({ dashboard: d }: { dashboard: Dashboard }) {
     <section className="workspace" aria-label="Mapa e estações">
       <MapPanel dashboard={d}
         onSelect={id => selectStation(id, true)}
-        onSearch={term => { d.setTerm(term); setRequestedView("stations"); setExpanded(true); }}
-        onFilter={filter => { d.setFilter(filter); setRequestedView("stations"); setExpanded(true); }}
-        onLocate={() => { setRequestedView("stations"); setExpanded(true); d.geolocation.locate(); }} />
+        onFilter={filter => { d.setFilter(filter); setRequestedView("stations"); setExpanded(true); }} />
       <aside className={"stations-panel" + (expanded ? " drawer-expanded" : "")} id="stations-panel" aria-label="Painel de estações e histórico">
         <div className="drawer-header">
           <button className="drawer-toggle" type="button" aria-expanded={expanded} aria-controls="drawer-content" onClick={() => setExpanded(value => !value)}>
@@ -109,29 +111,16 @@ export function Workspace({ dashboard: d }: { dashboard: Dashboard }) {
   );
 }
 
-function MapPanel({ dashboard: d, onSelect, onSearch, onFilter, onLocate }: {
+function MapPanel({ dashboard: d, onSelect, onFilter }: {
   dashboard: Dashboard;
   onSelect: (id: string) => void;
-  onSearch: (term: string) => void;
   onFilter: (filter: StationFilter) => void;
-  onLocate: () => void;
 }) {
   const { geolocation } = d;
   const { location } = geolocation;
   return (
     <section className="map-panel" aria-label="Mapa de disponibilidade">
       <div className="map-toolbar">
-        <div className="map-search-row">
-          <label className="search-field">
-            <Search size={19} aria-hidden />
-            <input aria-label="Buscar estações" placeholder="Buscar estação ou endereço" value={d.term} onChange={event => onSearch(event.target.value)} />
-            {d.term && <button type="button" className="icon-button clear-search" aria-label="Limpar busca" onClick={() => onSearch("")}><X size={17} aria-hidden /></button>}
-          </label>
-          <button type="button" className="location-button" title="Minha localização" disabled={geolocation.status === "loading"} onClick={onLocate}>
-            <LocateFixed size={18} aria-hidden />
-            <span>{geolocation.status === "loading" ? "Localizando..." : "Minha localização"}</span>
-          </button>
-        </div>
         <div className="map-filter-row">
           <div className="filters" aria-label="Filtrar estações">
             {filterOptions.map(item => (

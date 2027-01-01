@@ -75,9 +75,12 @@ test("shows a responsive dashboard, filters stations and opens details", async (
   await page.goto("/");
   await openDrawer(page);
   await expect(
-    page.getByRole("heading", { name: "SalvadorMobility" }),
+    page.getByRole("heading", { name: "Salvador Mobility" }),
   ).toBeVisible();
   await expect(page.getByText("Dados recentes", { exact: true })).toBeVisible();
+  await expect(page.getByRole("textbox", { name: "Buscar estações" })).toHaveCount(1);
+  await expect(page.getByRole("banner").getByRole("textbox", { name: "Buscar estações" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Atualizar", exact: true })).toHaveCount(1);
   await expect(page.locator(".map-host")).toBeVisible();
   const mapBox = await page.locator(".map-host").boundingBox();
   expect(mapBox?.height ?? 0).toBeGreaterThan(200);
