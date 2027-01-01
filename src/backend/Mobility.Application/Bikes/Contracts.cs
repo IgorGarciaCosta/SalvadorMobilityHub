@@ -3,6 +3,7 @@ using Mobility.Domain.Bikes;
 namespace Mobility.Application.Bikes;
 
 public sealed record StationView(StationDefinition Definition, StationObservation? Observation);
+public sealed record BikeNetworkSnapshot(IReadOnlyList<StationView> Stations, FeedState Source);
 public sealed record FeedState(DateTimeOffset? LastSuccessAt, DateTimeOffset? LastFeedUpdatedAt,
     DateTimeOffset? LastAttemptAt, bool LastAttemptSucceeded);
 public sealed record StationResponse(string Id, string Name, string? Address, double Latitude,
@@ -12,15 +13,24 @@ public sealed record NetworkSummary(int Stations, int OperationalStations, int B
     int Docks, int Empty, int Full, int StaleStations);
 public sealed record BikeNetworkResponse(IReadOnlyList<StationResponse> Stations, NetworkSummary Summary,
     FeedState Source, bool IsStale, DateTimeOffset GeneratedAt);
+public sealed record StationHistoryPoint(DateTimeOffset BucketStart, double AverageBikes, double AverageDocks, int Samples);
+public sealed record StationHistoryResponse(string StationId, DateTimeOffset From, DateTimeOffset To,
+    int IntervalMinutes, IReadOnlyList<StationHistoryPoint> Points);
 
-public interface IBikeFeedProvider
+public interface IBikeFeedProvider : IMobilityFeedProvider<BikeFeed>
 {
-    Task<BikeFeed> FetchAsync(CancellationToken cancellationToken);
 }
+
 public interface IBikeStore
 {
-    Task SaveAsync(BikeFeed feed, DateTimeOffset collectedAt, CancellationToken cancellationToken);
-    Task RecordFailureAsync(DateTimeOffset attemptedAt, CancellationToken cancellationToken);
+    Task SaveAsync(BikeFeed feed, DateTimeOffset collectedAt, CancellationToken cancellationToken, DateTimeOffset? nextCollectionAt = null);
+    Task RecordFailureAsync(DateTimeOffset attemptedAt, CancellationToken cancellationToken, DateTimeOffset? nextCollectionAt = null);
+    Task<BikeNetworkSnapshot> GetNetworkSnapshotAsync(CancellationToken cancellationToken);
     Task<IReadOnlyList<StationView>> ListAsync(CancellationToken cancellationToken);
+    Task<StationView?> GetStationAsync(string id, CancellationToken cancellationToken);
+    Task<NetworkSummary> GetSummaryAsync(DateTimeOffset cutoff, bool feedStale, CancellationToken cancellationToken);
+    Task<IReadOnlyList<StationHistoryPoint>?> GetHistoryAsync(string id, DateTimeOffset from,
+        DateTimeOffset to, int intervalMinutes, CancellationToken cancellationToken);
     Task<FeedState> GetFeedStateAsync(CancellationToken cancellationToken);
+    Task<DateTimeOffset?> GetNextCollectionAtAsync(CancellationToken cancellationToken);
 }

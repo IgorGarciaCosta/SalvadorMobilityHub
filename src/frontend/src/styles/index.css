@@ -818,3 +818,9 @@ main {
   .location-clear { min-height: 44px; }
   .location-status:empty { display: none; }
 }
+.filter-notice {
+  display: block;
+  margin-top: 0.55rem;
+  font-size: 0.75rem;
+  line-height: 1.4;
+}

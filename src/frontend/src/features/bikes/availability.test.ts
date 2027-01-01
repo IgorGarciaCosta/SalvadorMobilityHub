@@ -33,10 +33,14 @@ describe("station filters and status", () => {
     expect(
       filterStations([{ ...station, docks: 0 }], "", "return"),
     ).toHaveLength(0));
-  it("does not advertise an outdated station for rental", () =>
+  it("keeps last-known rental observations when stale", () =>
     expect(
       filterStations([{ ...station, isStale: true }], "", "rent"),
-    ).toHaveLength(0));
+    ).toHaveLength(1));
+  it("does not include unknown observations in availability filters", () => {
+    expect(filterStations([{ ...station, reportedAt: null }], "", "rent")).toHaveLength(0);
+    expect(filterStations([{ ...station, docks: null }], "", "return")).toHaveLength(0);
+  });
   it("marks outdated stations distinctly", () => {
     const stale = { ...station, isStale: true };
     expect(stationColor(stale)).toBe("#74827f");

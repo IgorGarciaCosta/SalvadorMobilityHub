@@ -44,4 +44,5 @@ public sealed class BikeFeedState
     public DateTimeOffset? LastFeedUpdatedAt { get; set; }
     public DateTimeOffset? LastAttemptAt { get; set; }
     public bool LastAttemptSucceeded { get; set; }
+    public DateTimeOffset? NextCollectionAt { get; set; }
 }

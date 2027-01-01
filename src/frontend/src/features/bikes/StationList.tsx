@@ -32,6 +32,9 @@ export function StationList({ stations, selectedId, distances, onSelect }: ListP
           <span className="station-row-info">
             <strong>{station.name}</strong>
             <small>{stationLabel(station)}</small>
+            {station.isStale && (
+              <small>Última leitura: {formatTime(station.reportedAt)}</small>
+            )}
             {distances?.has(station.id) && (
               <small className="station-distance">
                 {formatDistance(distances.get(station.id)!)}

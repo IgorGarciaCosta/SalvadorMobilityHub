@@ -1,6 +1,7 @@
 import { test, expect, type Page } from "@playwright/test";
 
-async function mockNetwork(page: Page) {
+async function mockNetwork(page: Page, minutesOld = 0) {
+  const observed = new Date(Date.now() - minutesOld * 60_000).toISOString();
   await page.route("**/api/v1/bikes/network", (route) =>
     route.fulfill({
       json: {
@@ -17,9 +18,9 @@ async function mockNetwork(page: Page) {
             isInstalled: true,
             isRenting: true,
             isReturning: true,
-            reportedAt: new Date().toISOString(),
+            reportedAt: observed,
             availability: "Available",
-            isStale: false,
+            isStale: minutesOld > 5,
           },
           {
             id: "2",
@@ -33,9 +34,9 @@ async function mockNetwork(page: Page) {
             isInstalled: true,
             isRenting: true,
             isReturning: true,
-            reportedAt: new Date().toISOString(),
+            reportedAt: observed,
             availability: "Empty",
-            isStale: false,
+            isStale: minutesOld > 5,
           },
         ],
         summary: {
@@ -48,13 +49,13 @@ async function mockNetwork(page: Page) {
           staleStations: 0,
         },
         source: {
-          lastSuccessAt: new Date().toISOString(),
-          lastFeedUpdatedAt: new Date().toISOString(),
-          lastAttemptAt: new Date().toISOString(),
+          lastSuccessAt: observed,
+          lastFeedUpdatedAt: observed,
+          lastAttemptAt: observed,
           lastAttemptSucceeded: true,
         },
-        isStale: false,
-        generatedAt: new Date().toISOString(),
+        isStale: minutesOld > 5,
+        generatedAt: observed,
       },
     }),
   );
@@ -75,7 +76,7 @@ test("shows a responsive dashboard, filters stations and opens details", async (
   await expect(
     page.getByRole("heading", { name: "Explore Salvador de bike." }),
   ).toBeVisible();
-  await expect(page.getByText("Dados ao vivo")).toBeVisible();
+  await expect(page.getByText("Dados recentes", { exact: true })).toBeVisible();
   await expect(page.locator(".map-host")).toBeVisible();
   const mapBox = await page.locator(".map-host").boundingBox();
   expect(mapBox?.height ?? 0).toBeGreaterThan(200);
@@ -123,7 +124,7 @@ test("reports API failure rather than fake availability", async ({ page }) => {
   await expect(page.getByText(/Não foi possível consultar a API/)).toBeVisible({
     timeout: 15000,
   });
-  await expect(page.getByText("Dados ao vivo")).toHaveCount(0);
+  await expect(page.getByText("Dados recentes", { exact: true })).toHaveCount(0);
 });
 
 test("locates the user, sorts by distance, respects rental filters and clears", async ({ page, context }) => {
@@ -162,5 +163,25 @@ test("handles geolocation denied without disrupting the station list", async ({ 
   await page.goto("/");
   await page.getByRole("button", { name: "Minha localização" }).click();
   await expect(page.getByText(/Permissão negada/)).toBeVisible();
+  await expect(page.locator(".station-row")).toHaveCount(2);
+});
+test("keeps stale rental choices visible and labels last observations", async ({ page }) => {
+  await mockNetwork(page, 8);
+  await page.goto("/");
+  await expect(page.getByText("Última coleta", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Retirar", exact: true }).click();
+  await expect(page.getByText(/não são garantidas/)).toBeVisible();
+  await expect(page.locator(".station-row")).toHaveCount(1);
+  await expect(page.locator(".station-row").first()).toContainText("Dados desatualizados");
+  await expect(page.locator(".station-row").first()).toContainText("Última leitura:");
+  await expect(page.locator(".metric.green strong")).toHaveText("4");
+  await expect(page.locator(".metric.green small")).toContainText("Últimas leituras");
+});
+
+test("identifies overdue collection", async ({ page }) => {
+  await mockNetwork(page, 25);
+  await page.goto("/");
+  await expect(page.getByText("Coleta atrasada", { exact: true })).toBeVisible();
+  await expect(page.getByText(/fonte ou coleta está atrasada/)).toBeVisible();
   await expect(page.locator(".station-row")).toHaveCount(2);
 });

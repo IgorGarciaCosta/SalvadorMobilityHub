@@ -3,10 +3,10 @@
 A full-stack urban mobility dashboard for Salvador, Brazil. The first release tracks Bike Salvador's station network, ingests the official GBFS feed, stores historical observations in PostgreSQL/PostGIS and displays availability on a responsive map.
 
 ## MVP
-- Live public GBFS data: station coordinates, capacity, available bikes and docks, operation flags and observation times.
+- Periodically collected public GBFS data: station coordinates, capacity, available bikes and docks, operation flags and observation times.
 - Search stations by name or address, filter by rental/return availability or critical status, click markers or station rows to inspect details.
 - Optional browser geolocation: center the map on your position, sort stations by straight-line distance, and use rental/return filters to find the nearest suitable station. Location is kept only in browser memory, never sent to the API or stored.
-- Network metrics and source health with a clear stale-data warning instead of simulated availability.
+- Network metrics and source health distinguish recent, periodic, delayed and failed collection. Rental/return filters show last-known qualifying observations with their timestamps and stale status, never guaranteed real-time availability.
 - Background ingestion with cancellation, timeout, feed TTL, retry backoff, transactional updates and deduplicated historical snapshots.
 - Backend, database and frontend run with Docker Compose. No paid accounts or API keys are needed to run the bicycle MVP.
 
@@ -62,7 +62,8 @@ The services bind to loopback by default. For production, use TLS, a managed Pos
 docker compose up -d db
 $pass = (Get-Content .env | Where-Object { $_ -match '^POSTGRES_PASSWORD=' }) -replace '^POSTGRES_PASSWORD=', ''
 $env:ConnectionStrings__Mobility = "Host=localhost;Port=5433;Database=mobility;Username=mobility;Password=$pass"
-$env:Database__ApplyMigrations = "true"
+$env:Gbfs__BackgroundEnabled = "true"
+dotnet run --project src/backend/Mobility.Api -- --migrate-only
 dotnet run --project src/backend/Mobility.Api
 ```
 
@@ -74,17 +75,18 @@ npm ci
 npm run dev
 ```
 
-Open http://localhost:5173. Vite proxies /api to port 5080. OpenAPI is available in development at http://localhost:5080/openapi/v1.json.
+Open http://localhost:5173. Vite proxies /api to port 5080. OpenAPI is available in development at http://localhost:5080/openapi/v1.json. For API contract changes, save that document as `src/frontend/openapi.json`, run `npm run contract:generate` in the frontend and commit both. CI compares the actual backend document to the checked-in snapshot and checks the generated TypeScript contract.
 
 ### REST endpoints
 - `GET /api/v1/bikes/network`: stations, summary and source freshness.
 - `GET /api/v1/bikes/stations`: station list.
 - `GET /api/v1/bikes/stations/{id}`: individual station.
 - `GET /api/v1/bikes/summary`: aggregate metrics.
+- `GET /api/v1/bikes/stations/{id}/history?from=2027-01-01T00:00:00Z&to=2027-01-02T00:00:00Z&intervalMinutes=60`: observed average bikes/docks and samples; 15/60/1440-minute buckets, at most 90 days and 2,048 buckets. Empty buckets are omitted.
 - `GET /health/live` and `GET /health/ready`.
 
 ### Database and testing
-The initial EF migration creates `bike_stations` (SRID 4326 points and a GiST index), `bike_station_status`, `bike_station_snapshots` (primary key station ID + observation timestamp), and `bike_feed_state`. The database stores UTC timestamps; the UI displays America/Bahia time. Snapshots are collected every minute by default, respecting the source TTL; the cloud collector runs every 30 minutes, keeps 90 days of observations, and refreshes availability on API access. Historical charting and aggregation are planned.
+The initial EF migration creates `bike_stations` (SRID 4326 points and a GiST index), `bike_station_status`, `bike_station_snapshots` (primary key station ID + observation timestamp), and `bike_feed_state`. The database stores UTC timestamps; the UI displays America/Bahia time. The local worker collects every minute by default when enabled. Scheduled cloud collectors run every 15 minutes in production and hourly in development, respect persisted source TTL and keep 90 days of observations. API requests are read-only, and history aggregation runs in PostgreSQL without inventing missing observations. A separate migration job runs before deployment; schema changes are never performed at API startup.
 
 Backend fast tests:
 ```powershell
@@ -105,6 +107,7 @@ Frontend tests:
 ```powershell
 cd src/frontend
 npm ci
+npm run contract:check
 npm run lint
 npm test
 npm run build

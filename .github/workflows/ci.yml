@@ -31,6 +31,39 @@ jobs:
       - run: dotnet restore
       - run: dotnet build --no-restore -c Release
       - run: dotnet test --no-build -c Release
+      - name: Verify read-only API and OpenAPI contract
+        env:
+          ConnectionStrings__Mobility: Host=localhost;Port=5432;Database=mobility_test;Username=mobility;Password=ci_ephemeral_only
+          ASPNETCORE_ENVIRONMENT: Development
+          Gbfs__BackgroundEnabled: 'false'
+          PGPASSWORD: ci_ephemeral_only
+        run: |
+          dotnet run --project Mobility.Api -c Release --no-build --no-launch-profile --urls http://127.0.0.1:5080 > /tmp/mobility-api.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" || true' EXIT
+          for i in {1..30}; do
+            if curl --fail --silent http://127.0.0.1:5080/health/ready >/dev/null; then break; fi
+            sleep 1
+          done
+          curl --fail --silent http://127.0.0.1:5080/health/ready
+          sql() { psql -h localhost -U mobility -d mobility_test -Atc "$1"; }
+          before=$(sql "SELECT md5(COALESCE(string_agg(row_to_json(s)::text, ','), '')) FROM bike_feed_state s; SELECT count(*) FROM bike_station_snapshots;")
+          base=http://127.0.0.1:5080/api/v1/bikes
+          curl --fail --silent "$base/network" > /tmp/network.json
+          id=$(jq -r '.stations[0].id' /tmp/network.json)
+          test -n "$id" && test "$id" != "null"
+          curl --fail --silent "$base/stations" | jq -e 'length > 0'
+          curl --fail --silent "$base/stations/$id" | jq -e --arg id "$id" '.id == $id'
+          curl --fail --silent "$base/summary" | jq -e '.stations > 0'
+          from=$(date -u -d '1 day ago' +%FT%TZ)
+          to=$(date -u +%FT%TZ)
+          curl --fail --silent "$base/stations/$id/history?from=$from&to=$to&intervalMinutes=15" | jq -e '.points | type == "array"'
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$base/stations/$id/history?from=$from&to=$to&intervalMinutes=3")" = 400
+          after=$(sql "SELECT md5(COALESCE(string_agg(row_to_json(s)::text, ','), '')) FROM bike_feed_state s; SELECT count(*) FROM bike_station_snapshots;")
+          test "$before" = "$after"
+          curl --fail --silent http://127.0.0.1:5080/openapi/v1.json | jq -S 'del(.servers)' > /tmp/mobility-schema.json
+          jq -S 'del(.servers)' ../frontend/openapi.json > /tmp/frontend-schema.json
+          diff -u /tmp/frontend-schema.json /tmp/mobility-schema.json
   frontend:
     runs-on: ubuntu-latest
     defaults:
@@ -45,8 +78,35 @@ jobs:
           cache-dependency-path: src/frontend/package-lock.json
       - run: npm ci
       - run: npm audit --audit-level=high
+      - run: npm run contract:check
       - run: npm run lint
       - run: npm test
       - run: npm run build
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
+
+  migrate:
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop')
+    needs: [backend, frontend]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: mobility-db-${{ github.ref == 'refs/heads/main' && 'production' || 'development' }}
+      cancel-in-progress: false
+    env:
+      ConnectionStrings__Mobility: ${{ secrets[github.ref == 'refs/heads/main' && 'MOBILITY_PROD_DB' || 'MOBILITY_DEV_DB'] }}
+      Gbfs__BackgroundEnabled: 'false'
+      Database__SnapshotRetentionDays: '90'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - name: Apply database migrations before deployment
+        run: |
+          test -n "$ConnectionStrings__Mobility" || { echo "Configure the database secret for this branch."; exit 1; }
+          dotnet run --project src/backend/Mobility.Api -c Release --no-launch-profile -- --migrate-only
+      - name: Collect fresh data
+        run: dotnet run --project src/backend/Mobility.Api -c Release --no-build --no-launch-profile -- --collect-once
