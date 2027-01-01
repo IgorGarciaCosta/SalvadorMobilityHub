@@ -62,15 +62,17 @@ export function StationDetail({
   station,
   distance,
   onClose,
+  onShowHistory,
 }: {
   station: Station;
   distance?: number;
   onClose: () => void;
+  onShowHistory: () => void;
 }) {
   return (
     <article className="station-detail" aria-label="Detalhes da estação">
       <div className="detail-header">
-        <span className="eyebrow">ESTAÇÃO {station.id}</span>
+        <span className="station-id">ESTAÇÃO {station.id}</span>
         <button
           className="icon-button"
           aria-label="Fechar detalhes"
@@ -107,11 +109,7 @@ export function StationDetail({
         <span>Capacidade: {station.capacity}</span>
         <span>Atualização: {formatTime(station.reportedAt)}</span>
       </div>
-      <button className="refresh-button history-link" type="button" onClick={() => {
-        const history = document.getElementById("station-history");
-        history?.scrollIntoView({ block: "start", behavior: "smooth" });
-        history?.focus({ preventScroll: true });
-      }}>Ver histórico</button>
+      <button className="refresh-button history-link" type="button" onClick={onShowHistory}>Ver histórico</button>
       {station.isRenting === false && (
         <small className="detail-warning">
           Retirada temporariamente indisponível.

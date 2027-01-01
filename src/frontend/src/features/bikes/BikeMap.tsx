@@ -30,7 +30,7 @@ const defaultStyle: StyleSpecification = {
       id: "basemap",
       type: "raster",
       source: "osm",
-      paint: { "raster-saturation": -0.55, "raster-contrast": -0.04 },
+      paint: { "raster-saturation": -0.30, "raster-contrast": -0.02 },
     },
   ],
 };
@@ -268,7 +268,7 @@ export function BikeMap({ stations, selected, onSelect, location }: Props) {
           ["Limited", "Poucos"],
           ["Empty", "Sem bikes"],
           ["Full", "Sem vagas"],
-          ["Unknown", "Offline"],
+          ["Unknown", "Desatualizada"],
         ].map(([state, label]) => {
           const color = colors[state as keyof typeof colors];
           return (

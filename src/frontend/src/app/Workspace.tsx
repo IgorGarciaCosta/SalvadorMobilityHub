@@ -1,66 +1,140 @@
-import { lazy, Suspense } from "react";
-import { Globe2, LocateFixed, Search } from "lucide-react";
-import { filterOptions } from "../features/bikes/availability";
+import { lazy, Suspense, useRef, useState, type KeyboardEvent, type Dispatch, type SetStateAction } from "react";
+import { ChartNoAxesCombined, ChevronDown, ChevronUp, List, MapPin } from "lucide-react";
+import { filterOptions, type StationFilter } from "../features/bikes/availability";
 import { formatDistance } from "../features/bikes/proximity";
 import { StationDetail, StationList } from "../features/bikes/StationList";
 import type { useBikeDashboard } from "./useBikeDashboard";
+import type { HistorySelection } from "../features/bikes/useStationHistory";
 
 const BikeMap = lazy(() =>
-  import("../features/bikes/BikeMap").then((module) => ({ default: module.BikeMap })),
+  import("../features/bikes/BikeMap").then(module => ({ default: module.BikeMap })),
+);
+const StationHistoryPanel = lazy(() =>
+  import("../features/bikes/StationHistoryPanel").then(module => ({ default: module.StationHistoryPanel })),
 );
 
 type Dashboard = ReturnType<typeof useBikeDashboard>;
+export type View = "stations" | "history";
 
-export function StationPanel({ dashboard: d }: { dashboard: Dashboard }) {
+export function Workspace({ dashboard: d, requestedView, setRequestedView, expanded, setExpanded }: {
+  dashboard: Dashboard;
+  requestedView: View;
+  setRequestedView: Dispatch<SetStateAction<View>>;
+  expanded: boolean;
+  setExpanded: Dispatch<SetStateAction<boolean>>;
+}) {
+  const [historySelection, setHistorySelection] = useState<HistorySelection>(() => ({ period: "24h", asOf: Date.now() }));
+  const stationTab = useRef<HTMLButtonElement>(null);
+  const historyTab = useRef<HTMLButtonElement>(null);
+  const view = requestedView === "history" && d.selected ? "history" : "stations";
+
+  function selectStation(id: string, fromMap = false) {
+    d.setSelectedId(id);
+    if (!d.selected) setRequestedView("stations");
+    setHistorySelection(current => ({ ...current, asOf: Date.now() }));
+    setExpanded(true);
+    if (fromMap && window.matchMedia("(max-width: 768px)").matches)
+      requestAnimationFrame(() => document.getElementById("stations-panel")?.scrollIntoView({ block: "nearest", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }));
+  }
+
+  function showView(next: View) {
+    if (next === "history" && !d.selected) return;
+    setRequestedView(next);
+    setExpanded(true);
+  }
+
+  function onTabKey(event: KeyboardEvent<HTMLButtonElement>) {
+    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+    event.preventDefault();
+    const next = !d.selected || event.key === "Home" ? "stations" :
+      event.key === "End" ? "history" : view === "stations" ? "history" : "stations";
+    showView(next);
+    (next === "stations" ? stationTab : historyTab).current?.focus();
+  }
+
+  function openHistory() {
+    showView("history");
+    historyTab.current?.focus();
+  }
+
   return (
-    <aside className="stations-panel" id="stations-panel">
-      <div className="panel-top">
-        <div className="panel-heading"><h2>Estações</h2><span>{d.filtered.length} de {d.allStations.length}</span></div>
-        <label className="search-field">
-          <Search size={18} />
-          <input aria-label="Buscar estações" placeholder="Buscar por nome ou endereço" value={d.term} onChange={(event) => d.setTerm(event.target.value)} />
-        </label>
-        <div className="filters" aria-label="Filtrar estações">
-          {filterOptions.map((item) => (
-            <button key={item.id} aria-pressed={d.filter === item.id} className={d.filter === item.id ? "active" : ""} onClick={() => d.setFilter(item.id)}>{item.label}</button>
-          ))}
+    <section className="workspace" aria-label="Mapa e estações">
+      <MapPanel dashboard={d}
+        onSelect={id => selectStation(id, true)}
+        onFilter={filter => { d.setFilter(filter); setRequestedView("stations"); setExpanded(true); }} />
+      <aside className={"stations-panel" + (expanded ? " drawer-expanded" : "")} id="stations-panel" aria-label="Painel de estações e histórico">
+        <div className="drawer-header">
+          <button className="drawer-toggle" type="button" aria-expanded={expanded} aria-controls="drawer-content" onClick={() => setExpanded(value => !value)}>
+            <span className="drawer-grip" aria-hidden />
+            <span>{d.selected ? d.selected.name : `${d.visibleStations.length} estações`}</span>
+            {expanded ? <ChevronDown size={18} aria-hidden /> : <ChevronUp size={18} aria-hidden />}
+          </button>
+          <div className="panel-tabs" role="tablist" aria-label="Visualização da estação">
+            <button ref={stationTab} id="stations-tab" role="tab" type="button" aria-selected={view === "stations"} aria-controls="station-tabpanel" tabIndex={view === "stations" ? 0 : -1} onKeyDown={onTabKey} onClick={() => showView("stations")}>
+              <List size={17} aria-hidden /> Estações <span className="tab-count">{d.visibleStations.length}</span>
+            </button>
+            <button ref={historyTab} id="history-tab" role="tab" type="button" aria-selected={view === "history"} aria-controls="history-tabpanel" tabIndex={view === "history" ? 0 : -1} disabled={!d.selected} onKeyDown={onTabKey} onClick={() => showView("history")}>
+              <ChartNoAxesCombined size={17} aria-hidden /> Histórico
+            </button>
+          </div>
         </div>
-        {(d.filter === "rent" || d.filter === "return") && d.allStations.some((station) => station.isStale) && (
-          <small className="filter-notice" role="status">Inclui a última leitura disponível. Bicicletas e vagas não são garantidas.</small>
-        )}
-      </div>
-      {d.selected && <StationDetail station={d.selected} distance={d.selectedDistance} onClose={() => d.setSelectedId(undefined)} />}
-      {d.isPending
-        ? <p className="empty-list" role="status">Carregando estações.</p>
-        : <StationList stations={d.visibleStations} distances={d.distances} selectedId={d.selected?.id} onSelect={d.setSelectedId} />}
-    </aside>
+        <div className="drawer-content" id="drawer-content">
+          <div id="station-tabpanel" role="tabpanel" aria-labelledby="stations-tab" hidden={view !== "stations"} className="tab-panel station-tabpanel">
+            {view === "stations" && <>
+              <div className="panel-top">
+                <div className="panel-heading"><h2>Estações de bicicletas</h2><span>{d.filtered.length} de {d.allStations.length}</span></div>
+                <p>{d.geolocation.location ? "Ordenadas pela distância até você" : "Selecione uma estação no mapa ou na lista."}</p>
+                {(d.filter === "rent" || d.filter === "return") && d.allStations.some(station => station.isStale) && (
+                  <small className="filter-notice" role="status">Inclui a última leitura disponível. Bicicletas e vagas não são garantidas.</small>
+                )}
+              </div>
+              {d.selected && (
+                <StationDetail station={d.selected} distance={d.selectedDistance}
+                  onShowHistory={openHistory}
+                  onClose={() => { d.setSelectedId(undefined); setRequestedView("stations"); }} />
+              )}
+              {d.isPending
+                ? <p className="empty-list" role="status">Carregando estações.</p>
+                : <StationList stations={d.visibleStations} distances={d.distances} selectedId={d.selected?.id} onSelect={id => selectStation(id)} />}
+            </>}
+          </div>
+          <div id="history-tabpanel" role="tabpanel" aria-labelledby="history-tab" hidden={view !== "history"} className="tab-panel history-tabpanel">
+            {view === "history" && d.selected && (
+              <Suspense fallback={<div className="history-state" role="status">Carregando histórico...</div>}>
+                <StationHistoryPanel station={d.selected} selection={historySelection} onSelectionChange={setHistorySelection} />
+              </Suspense>
+            )}
+          </div>
+        </div>
+      </aside>
+    </section>
   );
 }
 
-export function MapPanel({ dashboard: d }: { dashboard: Dashboard }) {
+function MapPanel({ dashboard: d, onSelect, onFilter }: {
+  dashboard: Dashboard;
+  onSelect: (id: string) => void;
+  onFilter: (filter: StationFilter) => void;
+}) {
   const { geolocation } = d;
   const { location } = geolocation;
-  function selectFromMap(id: string) {
-    d.setSelectedId(id);
-    if (window.matchMedia("(max-width: 700px)").matches)
-      requestAnimationFrame(() => document.getElementById("stations-panel")?.scrollIntoView({ block: "start", behavior: "smooth" }));
-  }
   return (
-    <section className="map-panel">
-      <div className="map-title">
-        <div><Globe2 size={18} /><h2>Mapa de disponibilidade</h2></div>
-        <span>{d.filtered.length} estações visíveis</span>
-      </div>
-      <div className="location-toolbar">
-        <button type="button" className="location-button" disabled={geolocation.status === "loading"} onClick={geolocation.locate}>
-          <LocateFixed size={17} aria-hidden />
-          {geolocation.status === "loading" ? "Localizando..." : "Minha localização"}
-        </button>
-        {(location || geolocation.status === "loading") && <button type="button" className="location-clear" onClick={geolocation.clear}>Limpar</button>}
+    <section className="map-panel" aria-label="Mapa de disponibilidade">
+      <div className="map-toolbar">
+        <div className="map-filter-row">
+          <div className="filters" aria-label="Filtrar estações">
+            {filterOptions.map(item => (
+              <button key={item.id} type="button" aria-pressed={d.filter === item.id} className={d.filter === item.id ? "active" : ""} onClick={() => onFilter(item.id)}>{item.label}</button>
+            ))}
+          </div>
+          {location || geolocation.status === "loading" ? (
+            <button type="button" className="location-clear" onClick={geolocation.clear}>Limpar</button>
+          ) : <span className="map-count"><MapPin size={14} aria-hidden /> {d.filtered.length} visíveis</span>}
+        </div>
         <span className="location-status" role="status">{geolocation.message || (location ? `Estações por proximidade · Precisão ±${formatDistance(location.accuracy)}` : "")}</span>
       </div>
       <Suspense fallback={<div className="map-frame" role="status">Carregando mapa...</div>}>
-        <BikeMap stations={d.visibleStations} location={location} selected={d.selected} onSelect={selectFromMap} />
+        <BikeMap stations={d.visibleStations} location={location} selected={d.selected} onSelect={onSelect} />
       </Suspense>
     </section>
   );

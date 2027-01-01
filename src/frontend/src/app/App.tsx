@@ -1,34 +1,36 @@
-import { lazy, Suspense } from "react";
+import { useState } from "react";
 import { networkStatus } from "../features/bikes/networkStatus";
 import { useBikeDashboard } from "./useBikeDashboard";
 import { Topbar, NetworkOverview, Footer } from "./NetworkOverview";
-import { StationPanel, MapPanel } from "./Workspace";
-
-const StationHistoryPanel = lazy(() =>
-  import("../features/bikes/StationHistoryPanel").then(module => ({ default: module.StationHistoryPanel })),
-);
+import { Workspace, type View } from "./Workspace";
 
 export default function App() {
   const dashboard = useBikeDashboard();
+  const [requestedView, setRequestedView] = useState<View>("stations");
+  const [expanded, setExpanded] = useState(false);
+  function showStations() {
+    setRequestedView("stations");
+    setExpanded(true);
+  }
   return (
     <div className="app-shell">
-      <Topbar status={networkStatus(dashboard.data, dashboard.isError)} pending={dashboard.isPending} />
+      <Topbar
+        term={dashboard.term}
+        onSearch={term => { dashboard.setTerm(term); showStations(); }}
+        locating={dashboard.geolocation.status === "loading"}
+        onLocate={() => { showStations(); dashboard.geolocation.locate(); }}
+        isFetching={dashboard.isFetching}
+        onRefresh={() => void dashboard.refetch()}
+      />
       <main>
         <NetworkOverview
           data={dashboard.data}
+          status={networkStatus(dashboard.data, dashboard.isError)}
+          pending={dashboard.isPending}
           isError={dashboard.isError}
-          isFetching={dashboard.isFetching}
-          onRefresh={() => void dashboard.refetch()}
         />
-        <section className={dashboard.selected ? "workspace with-history" : "workspace"} aria-label="Mapa e estações">
-          <StationPanel dashboard={dashboard} />
-          <MapPanel dashboard={dashboard} />
-          {dashboard.selected && (
-            <Suspense fallback={<div className="history-panel history-state" role="status">Carregando histórico...</div>}>
-              <StationHistoryPanel key={dashboard.selected.id} station={dashboard.selected} />
-            </Suspense>
-          )}
-        </section>
+        <Workspace dashboard={dashboard} requestedView={requestedView} setRequestedView={setRequestedView}
+          expanded={expanded} setExpanded={setExpanded} />
         <Footer />
       </main>
     </div>
