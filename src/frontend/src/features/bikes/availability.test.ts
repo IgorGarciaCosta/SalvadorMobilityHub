@@ -41,10 +41,22 @@ describe("station filters and status", () => {
     expect(filterStations([{ ...station, reportedAt: null }], "", "rent")).toHaveLength(0);
     expect(filterStations([{ ...station, docks: null }], "", "return")).toHaveLength(0);
   });
+  it("only includes confirmed unavailable stations, not limited, empty, full or unknown", () => {
+    const stations: Station[] = [
+      station,
+      { ...station, id: "2", availability: "Limited", bikes: 1 },
+      { ...station, id: "3", availability: "Empty", bikes: 0 },
+      { ...station, id: "4", availability: "Full", docks: 0 },
+      { ...station, id: "5", availability: "Unknown", reportedAt: null },
+      { ...station, id: "6", availability: "Unavailable", isInstalled: false },
+      { ...station, id: "7", availability: "Unavailable", isStale: true },
+    ];
+    expect(filterStations(stations, "", "unavailable").map(x => x.id)).toEqual(["6"]);
+  });
   it("marks outdated stations distinctly", () => {
     const stale = { ...station, isStale: true };
     expect(stationColor(stale)).toBe("#74827f");
     expect(stationLabel(stale)).toBe("Dados desatualizados");
-    expect(filterStations([stale], "", "critical")).toHaveLength(1);
+    expect(filterStations([stale], "", "unavailable")).toHaveLength(0);
   });
 });

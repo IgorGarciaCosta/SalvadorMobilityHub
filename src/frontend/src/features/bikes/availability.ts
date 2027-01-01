@@ -18,13 +18,13 @@ export const labels: Record<Availability, string> = {
   Unknown: "Sem informação",
 };
 
-export type StationFilter = "all" | "rent" | "return" | "critical";
+export type StationFilter = "all" | "rent" | "return" | "unavailable";
 
 export const filterOptions: { id: StationFilter; label: string }[] = [
   { id: "all", label: "Todas" },
-  { id: "rent", label: "Retirar" },
-  { id: "return", label: "Devolver" },
-  { id: "critical", label: "Críticas" },
+  { id: "rent", label: "Com bicicleta" },
+  { id: "return", label: "Vaga livre" },
+  { id: "unavailable", label: "Indisponível" },
 ];
 
 export function stationColor(station: Station): string {
@@ -70,8 +70,8 @@ export function filterStations(
         station.isReturning === true &&
         (station.docks ?? 0) > 0
       );
-    if (filter === "critical")
-      return station.isStale || station.availability !== "Available";
+    if (filter === "unavailable")
+      return !station.isStale && station.availability === "Unavailable";
     return true;
   });
 }
