@@ -73,8 +73,9 @@ async function mockNetwork(page: Page, minutesOld = 0) {
 test("shows a responsive dashboard, filters stations and opens details", async ({ page }) => {
   await mockNetwork(page);
   await page.goto("/");
+  await openDrawer(page);
   await expect(
-    page.getByRole("heading", { name: "Explore Salvador de bike." }),
+    page.getByRole("heading", { name: "SalvadorMobility" }),
   ).toBeVisible();
   await expect(page.getByText("Dados recentes", { exact: true })).toBeVisible();
   await expect(page.locator(".map-host")).toBeVisible();
@@ -121,6 +122,7 @@ test("reports API failure rather than fake availability", async ({ page }) => {
     }),
   );
   await page.goto("/");
+  await openDrawer(page);
   await expect(page.getByText(/Não foi possível consultar a API/)).toBeVisible({
     timeout: 15000,
   });
@@ -132,6 +134,7 @@ test("locates the user, sorts by distance, respects rental filters and clears", 
   await context.grantPermissions(["geolocation"]);
   await context.setGeolocation({ latitude: -13, longitude: -38.53, accuracy: 15 });
   await page.goto("/");
+  await openDrawer(page);
   const rows = page.locator(".station-row");
   await expect(rows.first()).toContainText("Parque Costa Azul");
   await expect(page.getByText("Mais próxima")).toHaveCount(0);
@@ -161,6 +164,7 @@ test("handles geolocation denied without disrupting the station list", async ({ 
     });
   });
   await page.goto("/");
+  await openDrawer(page);
   await page.getByRole("button", { name: "Minha localização" }).click();
   await expect(page.getByText(/Permissão negada/)).toBeVisible();
   await expect(page.locator(".station-row")).toHaveCount(2);
@@ -168,19 +172,21 @@ test("handles geolocation denied without disrupting the station list", async ({ 
 test("keeps stale rental choices visible and labels last observations", async ({ page }) => {
   await mockNetwork(page, 8);
   await page.goto("/");
+  await openDrawer(page);
   await expect(page.getByText("Última coleta", { exact: true })).toBeVisible();
   await page.getByRole("button", { name: "Retirar", exact: true }).click();
   await expect(page.getByText(/não são garantidas/)).toBeVisible();
   await expect(page.locator(".station-row")).toHaveCount(1);
   await expect(page.locator(".station-row").first()).toContainText("Dados desatualizados");
   await expect(page.locator(".station-row").first()).toContainText("Última leitura:");
-  await expect(page.locator(".metric.green strong")).toHaveText("4");
-  await expect(page.locator(".metric.green small")).toContainText("Últimas leituras");
+  await expect(page.locator(".network-kpi.green strong")).toHaveText("4");
+  await expect(page.locator(".network-kpi.green small")).toContainText("última leitura");
 });
 
 test("identifies overdue collection", async ({ page }) => {
   await mockNetwork(page, 25);
   await page.goto("/");
+  await openDrawer(page);
   await expect(page.getByText("Coleta atrasada", { exact: true })).toBeVisible();
   await expect(page.getByText(/fonte ou coleta está atrasada/)).toBeVisible();
   await expect(page.locator(".station-row")).toHaveCount(2);
@@ -213,7 +219,9 @@ test("opens station history, shows gaps, changes periods and adapts layout", asy
   await mockNetwork(page);
   await mockHistory(page);
   await page.goto("/");
+  await openDrawer(page);
   await page.getByRole("button", { name: /Parque Costa Azul/ }).click();
+  await page.getByRole("tab", { name: "Histórico" }).click();
   const history = page.getByRole("region", { name: "Histórico da estação" });
   await expect(history).toBeVisible();
   await expect(history.getByRole("heading")).toContainText("Parque Costa Azul");
@@ -227,8 +235,8 @@ test("opens station history, shows gaps, changes periods and adapts layout", asy
   if (testInfo.project.name === "desktop") expect(box!.x).toBeGreaterThan(map!.x + map!.width - 1);
   else expect(box!.y).toBeGreaterThan(map!.y + map!.height - 1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
-  if (process.env.HISTORY_SCREENSHOT_DIR) {
-    await page.screenshot({ path: `${process.env.HISTORY_SCREENSHOT_DIR}/history-${testInfo.project.name}.png`, fullPage: true });
+  if (process.env.DESIGN_SCREENSHOT_DIR) {
+    await page.screenshot({ path: `${process.env.DESIGN_SCREENSHOT_DIR}/history-${testInfo.project.name}.png`, fullPage: true });
   }
   await history.getByText("Ver dados do gráfico em tabela").focus();
   await history.getByText("Ver dados do gráfico em tabela").press("Enter");
@@ -241,7 +249,9 @@ test("opens station history, shows gaps, changes periods and adapts layout", asy
   await history.getByRole("button", { name: "30 dias" }).click();
   await expect(history.getByText(/4\/30 intervalos/)).toBeVisible();
   await expect(history.getByText(/intervalos diários/)).toBeVisible();
+  await page.getByRole("tab", { name: /Estações/ }).click();
   await page.getByRole("button", { name: /Porto da Barra/ }).click();
+  await page.getByRole("tab", { name: "Histórico" }).click();
   await expect(history.getByRole("heading")).toContainText("Porto da Barra");
 });
 
@@ -249,7 +259,9 @@ test("handles empty history without drawing fake availability", async ({ page })
   await mockNetwork(page);
   await mockHistory(page, "empty");
   await page.goto("/");
+  await openDrawer(page);
   await page.getByRole("button", { name: /Porto da Barra/ }).click();
+  await page.getByRole("tab", { name: "Histórico" }).click();
   await expect(page.getByText(/Ainda não há observações/)).toBeVisible();
   await expect(page.locator(".history-chart")).toHaveCount(0);
   await expect(page.getByText(/0\/24 intervalos/)).toBeVisible();
@@ -259,9 +271,92 @@ test("history error does not break stations and map", async ({ page }) => {
   await mockNetwork(page);
   await mockHistory(page, "error");
   await page.goto("/");
+  await openDrawer(page);
   await page.getByRole("button", { name: /Porto da Barra/ }).click();
+  await page.getByRole("tab", { name: "Histórico" }).click();
   await expect(page.getByText(/Não foi possível carregar o histórico/)).toBeVisible();
   await expect(page.getByRole("button", { name: "Tentar novamente" })).toBeVisible();
   await expect(page.locator(".map-host")).toBeVisible();
+  await page.getByRole("tab", { name: /Estações/ }).click();
   await expect(page.locator(".station-row")).toHaveCount(2);
+});
+
+async function openDrawer(page: Page) {
+  const toggle = page.locator(".drawer-toggle");
+  if (await toggle.isVisible() && await toggle.getAttribute("aria-expanded") === "false") await toggle.click();
+}
+
+test("selects a rendered map marker and preserves history across tabs", async ({ page }) => {
+  await mockNetwork(page);
+  await mockHistory(page);
+  await page.goto("/");
+  await page.getByRole("textbox", { name: "Buscar estações" }).fill("Parque");
+  await page.getByRole("button", { name: "Enquadrar estações" }).click();
+  const canvas = page.locator(".map-host canvas.maplibregl-canvas");
+  await expect(canvas).toBeVisible();
+  // A single mapped station fits to the canvas center.
+  await page.waitForTimeout(550);
+  const box = await canvas.boundingBox();
+  expect(box).toBeTruthy();
+  await canvas.click({ position: { x: box!.width / 2, y: box!.height / 2 } });
+  await expect(page.getByRole("article", { name: "Detalhes da estação" })).toContainText("Parque Costa Azul");
+  await page.getByRole("tab", { name: /Estações/ }).focus();
+  await page.getByRole("tab", { name: /Estações/ }).press("End");
+  await expect(page.getByRole("tab", { name: "Histórico" })).toHaveAttribute("aria-selected", "true");
+  const history = page.getByRole("region", { name: "Histórico da estação" });
+  await expect(history.getByRole("heading")).toContainText("Parque Costa Azul");
+  await history.getByRole("button", { name: "7 dias" }).click();
+  await expect(history.getByText(/4\/168 intervalos/)).toBeVisible();
+  await page.getByRole("tab", { name: "Histórico" }).press("Home");
+  await expect(page.getByRole("article", { name: "Detalhes da estação" })).toBeVisible();
+  await page.getByRole("button", { name: "Ver histórico" }).click();
+  await expect(history.getByRole("button", { name: "7 dias" })).toHaveAttribute("aria-pressed", "true");
+  await page.getByRole("textbox", { name: "Buscar estações" }).fill("Porto");
+  await expect(page.getByRole("tab", { name: /Estações/ })).toHaveAttribute("aria-selected", "true");
+  await expect(page.getByRole("tab", { name: "Histórico" })).toBeDisabled();
+});
+
+test("fits narrow mobile and exposes a collapsible accessible drawer", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  await mockNetwork(page, 8);
+  await page.goto("/");
+  const toggle = page.locator(".drawer-toggle");
+  await expect(toggle).toBeVisible();
+  await expect(toggle).toHaveAttribute("aria-expanded", "false");
+  await expect(page.locator(".drawer-content")).toBeHidden();
+  await expect(page.getByRole("button", { name: "Enquadrar estações" })).toBeVisible();
+  const zoom = await page.locator(".maplibregl-ctrl-zoom-in").boundingBox();
+  expect(zoom?.width ?? 0).toBeGreaterThanOrEqual(44);
+  if (process.env.DESIGN_SCREENSHOT_DIR) {
+    await page.screenshot({ path: `${process.env.DESIGN_SCREENSHOT_DIR}/narrow-stale-${testInfo.project.name}.png`, fullPage: true });
+  }
+  await toggle.focus();
+  await toggle.press("Enter");
+  await expect(toggle).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByRole("button", { name: /Parque Costa Azul/ })).toBeVisible();
+  await toggle.click();
+  await expect(page.locator(".drawer-content")).toBeHidden();
+  await expect(page.getByRole("button", { name: "Enquadrar estações" })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
+});
+
+test("captures initial map-first layout and selected details", async ({ page }, testInfo) => {
+  await mockNetwork(page);
+  await page.goto("/");
+  await expect(page.locator(".map-host")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Enquadrar estações" })).toBeVisible();
+  const map = await page.locator(".map-panel").boundingBox();
+  const panel = await page.locator(".stations-panel").boundingBox();
+  expect(map && panel).toBeTruthy();
+  if (testInfo.project.name === "desktop") expect(map!.width / (map!.width + panel!.width)).toBeGreaterThan(.6);
+  else expect(panel!.y).toBeGreaterThan(map!.y + map!.height - 1);
+  if (process.env.DESIGN_SCREENSHOT_DIR) {
+    await page.screenshot({ path: `${process.env.DESIGN_SCREENSHOT_DIR}/initial-${testInfo.project.name}.png`, fullPage: true });
+  }
+  await openDrawer(page);
+  await page.getByRole("button", { name: /Parque Costa Azul/ }).click();
+  await expect(page.getByRole("article", { name: "Detalhes da estação" })).toBeVisible();
+  if (process.env.DESIGN_SCREENSHOT_DIR) {
+    await page.screenshot({ path: `${process.env.DESIGN_SCREENSHOT_DIR}/selected-${testInfo.project.name}.png`, fullPage: true });
+  }
 });

@@ -1,23 +1,26 @@
 import { useMemo } from "react";
-import { BarChart3, RefreshCw } from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import {
   CartesianGrid, Legend, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
 import {
   formatHistoryTime, formatHistoryValue, historyPeriods, historySlots, historySummary,
 } from "./history";
-import { useStationHistory } from "./useStationHistory";
+import { useStationHistory, type HistorySelection } from "./useStationHistory";
 import type { Station, StationHistory } from "./types";
 
-export function StationHistoryPanel({ station }: { station: Station }) {
-  const history = useStationHistory(station.id);
+export function StationHistoryPanel({ station, selection, onSelectionChange }: {
+  station: Station;
+  selection: HistorySelection;
+  onSelectionChange: (selection: HistorySelection) => void;
+}) {
+  const history = useStationHistory(station.id, selection, onSelectionChange);
   return (
     <section className="history-panel" id="station-history" aria-label="Histórico da estação" tabIndex={-1}>
       <div className="history-header">
         <div>
-          <span className="eyebrow"><BarChart3 size={16} aria-hidden /> DADOS HISTÓRICOS</span>
-          <h2>Histórico · {station.name}</h2>
-          <p>Disponibilidade observada de bicicletas e vagas.</p>
+          <h2>{station.name}</h2>
+          <p>Disponibilidade observada ao longo do tempo.</p>
         </div>
         <div className="history-controls">
           <div className="filters" aria-label="Período do histórico">
@@ -77,7 +80,7 @@ function HistoryBody({ data }: { data: StationHistory }) {
                 <Legend wrapperStyle={{ fontSize: 13 }} />
                 <Line type="linear" dataKey="bikes" name="Bicicletas (média)" stroke="#16846c" strokeWidth={2.5}
                   connectNulls={false} dot={{ r: 2 }} activeDot={{ r: 5 }} isAnimationActive={false} />
-                <Line type="linear" dataKey="docks" name="Vagas (média)" stroke="#467bb7" strokeWidth={2.5}
+                <Line type="linear" dataKey="docks" name="Vagas (média)" stroke="#356aa6" strokeWidth={2.5}
                   strokeDasharray="5 3" connectNulls={false} dot={{ r: 2 }} activeDot={{ r: 5 }} isAnimationActive={false} />
               </LineChart>
             </ResponsiveContainer>
@@ -88,7 +91,7 @@ function HistoryBody({ data }: { data: StationHistory }) {
             <HistoryMetric name="Amostras sem bicicletas" value={String(summary.emptySamples)} detail={`De ${data.totalSamples} amostras`} />
             <HistoryMetric name="Amostras sem vagas" value={String(summary.fullSamples)} detail={`De ${data.totalSamples} amostras`} />
           </div>
-          <p className="history-note">Espaços sem pontos representam intervalos sem amostras. Médias ponderadas pelo número de amostras; picos são máximos observados, com horário de início do intervalo (em caso de empate, o mais antigo).</p>
+          <p className="history-note">Espaços sem pontos = intervalos sem amostras.</p>
           <details className="history-table">
             <summary>Ver dados do gráfico em tabela</summary>
             <div className="history-table-scroll">
@@ -104,7 +107,10 @@ function HistoryBody({ data }: { data: StationHistory }) {
           </details>
         </>
       ) : <p className="history-state" role="status">Ainda não há observações neste período. As próximas coletas aparecerão aqui.</p>}
-      <p className="history-note">As últimas horas ou dias podem estar incompletos. Estes registros não medem viagens, retiradas, devoluções ou demanda real.</p>
+      <details className="history-method">
+        <summary>Como estes dados são calculados</summary>
+        <p>Médias ponderadas pelo número de amostras; picos são máximos observados, com horário de início do intervalo (em empate, o mais antigo). A cobertura mede intervalos observados, não tempo de disponibilidade. As últimas horas ou dias podem estar incompletos. Os registros não medem viagens, retiradas, devoluções ou demanda real.</p>
+      </details>
     </>
   );
 }
