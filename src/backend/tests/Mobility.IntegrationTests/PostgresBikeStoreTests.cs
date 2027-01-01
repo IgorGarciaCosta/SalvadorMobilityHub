@@ -76,5 +76,40 @@ public class PostgresBikeStoreTests
         Assert.False((await store.GetFeedStateAsync(default)).LastAttemptSucceeded);
         await store.SaveAsync(feed, now, default, now.AddMinutes(15));
         Assert.False((await store.GetFeedStateAsync(default)).LastAttemptSucceeded);
+
+        // Use UTC 03:00 to verify that daily bins start at midnight in Bahia.
+        var day = new DateTimeOffset(next.Year, next.Month, next.Day, 3, 0, 0, TimeSpan.Zero).AddDays(2);
+        BikeStationSnapshot Sample(DateTimeOffset reportedAt, int bikes, int docks) =>
+            new() { StationId = id, ReportedAt = reportedAt, CollectedAt = reportedAt,
+                Bikes = bikes, Docks = docks, IsInstalled = true, IsRenting = true, IsReturning = true };
+        db.Snapshots.AddRange(
+            Sample(day.AddMinutes(1), 0, 10),
+            Sample(day.AddMinutes(2), 10, 0),
+            Sample(day.AddMinutes(3), 5, 5),
+            Sample(day.AddDays(2), 3, 7));
+        await db.SaveChangesAsync();
+
+        var daily = await store.GetHistoryAsync(id, day, day.AddDays(3), 1440, default);
+        Assert.NotNull(daily);
+        Assert.Equal(2, daily.Count);
+        var first = daily[0];
+        Assert.Equal(day, first.BucketStart);
+        Assert.Equal(3, first.Samples);
+        Assert.Equal(5, first.AverageBikes);
+        Assert.Equal(5, first.AverageDocks);
+        Assert.Equal(0, first.MinBikes);
+        Assert.Equal(10, first.MaxBikes);
+        Assert.Equal(0, first.MinDocks);
+        Assert.Equal(10, first.MaxDocks);
+        Assert.Equal(1, first.EmptySamples);
+        Assert.Equal(1, first.FullSamples);
+        Assert.Equal(day.AddDays(2), daily[1].BucketStart);
+
+        var partial = await store.GetHistoryAsync(id, day.AddMinutes(2), day.AddMinutes(3), 60, default);
+        var point = Assert.Single(partial!);
+        Assert.Equal(day, point.BucketStart);
+        Assert.Equal(10, point.MinBikes);
+        Assert.Equal(1, point.FullSamples);
+        Assert.Equal(0, point.EmptySamples);
     }
 }

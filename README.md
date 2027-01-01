@@ -6,6 +6,7 @@ A full-stack urban mobility dashboard for Salvador, Brazil. The first release tr
 - Periodically collected public GBFS data: station coordinates, capacity, available bikes and docks, operation flags and observation times.
 - Search stations by name or address, filter by rental/return availability or critical status, click markers or station rows to inspect details.
 - Optional browser geolocation: center the map on your position, sort stations by straight-line distance, and use rental/return filters to find the nearest suitable station. Location is kept only in browser memory, never sent to the API or stored.
+- Station history: select any station to inspect interactive bike and dock charts for 24 hours, 7 days or 30 days. Missing samples appear as gaps; observed averages, extrema, empty/full samples and coverage describe the collected evidence, not rides or demand.
 - Network metrics and source health distinguish recent, periodic, delayed and failed collection. Rental/return filters show last-known qualifying observations with their timestamps and stale status, never guaranteed real-time availability.
 - Background ingestion with cancellation, timeout, feed TTL, retry backoff, transactional updates and deduplicated historical snapshots.
 - Backend, database and frontend run with Docker Compose. No paid accounts or API keys are needed to run the bicycle MVP.
@@ -33,10 +34,10 @@ PostgreSQL / PostGIS  <-- EF Core migrations
 Mobility.Application (use cases)
      ^
      | REST + OpenAPI
-Mobility.Api <----- React / TypeScript / TanStack Query / MapLibre
+Mobility.Api <----- React / TypeScript / TanStack Query / MapLibre / Recharts
 ```
 
-The backend is a modular monolith. Domain types and rules are independent of infrastructure; the application layer defines use cases and ports, and infrastructure implements external integrations and persistence. The API is the composition root. The frontend organizes its components by feature and consumes a single network envelope to avoid redundant requests.
+The backend is a modular monolith. Domain types and rules are independent of infrastructure; the application layer defines use cases and ports, and infrastructure implements external integrations and persistence. The API is the composition root. The frontend organizes its components by feature and consumes a single network envelope for the latest stored station information. A separate station-history query runs only when a station is selected, is keyed by station and period, and uses the generated OpenAPI contract. Charts are loaded on demand.
 
 ## Run locally
 
@@ -82,7 +83,7 @@ Open http://localhost:5173. Vite proxies /api to port 5080. OpenAPI is available
 - `GET /api/v1/bikes/stations`: station list.
 - `GET /api/v1/bikes/stations/{id}`: individual station.
 - `GET /api/v1/bikes/summary`: aggregate metrics.
-- `GET /api/v1/bikes/stations/{id}/history?from=2027-01-01T00:00:00Z&to=2027-01-02T00:00:00Z&intervalMinutes=60`: observed average bikes/docks and samples; 15/60/1440-minute buckets, at most 90 days and 2,048 buckets. Empty buckets are omitted.
+- `GET /api/v1/bikes/stations/{id}/history?from=2027-01-01T00:00:00Z&to=2027-01-02T00:00:00Z&intervalMinutes=60`: observed average/minimum/maximum bikes and docks, empty/full observation counts, sample totals and bucket coverage. Supports 15/60/1440-minute buckets, at most 90 days and 2,048 buckets. Daily buckets start at midnight in Salvador (03:00 UTC); missing buckets are omitted, and the chart inserts visual gaps. Coverage is the fraction of requested buckets containing observations, not station uptime.
 - `GET /health/live` and `GET /health/ready`.
 
 ### Database and testing
@@ -128,4 +129,4 @@ See [Deployment](docs/deployment.md) for isolated development and production ser
 - No rider identities or private location information are collected.
 
 ## Next steps
-Historical charts, real-time push updates, forecasting and bike redistribution simulation; optional traffic integration after checking provider terms; historical public transit analytics using SUNT. These are planned, not implemented in the MVP.
+Real-time push updates, forecasting and bike redistribution simulation; optional traffic integration after checking provider terms; historical public transit analytics using SUNT. These are planned, not implemented in the MVP.

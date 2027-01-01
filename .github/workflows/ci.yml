@@ -57,8 +57,22 @@ jobs:
           curl --fail --silent "$base/summary" | jq -e '.stations > 0'
           from=$(date -u -d '1 day ago' +%FT%TZ)
           to=$(date -u +%FT%TZ)
-          curl --fail --silent "$base/stations/$id/history?from=$from&to=$to&intervalMinutes=15" | jq -e '.points | type == "array"'
+          for period in 1:60 7:60 30:1440; do
+            days=${period%:*}
+            interval=${period#*:}
+            from=$(date -u -d "$days days ago" +%FT%TZ)
+            curl --fail --silent "$base/stations/$id/history?from=$from&to=$to&intervalMinutes=$interval" | jq -e '
+              (.points | type == "array") and
+              (.expectedBuckets > .observedBuckets) and
+              (.observedBuckets == (.points | length)) and
+              (.totalSamples == ([.points[].samples] | add // 0)) and
+              all(.points[]; .minBikes <= .averageBikes and .averageBikes <= .maxBikes and
+                             .minDocks <= .averageDocks and .averageDocks <= .maxDocks and
+                             .emptySamples <= .samples and .fullSamples <= .samples)
+            '
+          done
           test "$(curl -s -o /dev/null -w '%{http_code}' "$base/stations/$id/history?from=$from&to=$to&intervalMinutes=3")" = 400
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$base/stations/not-existing-station-123abc/history?from=$from&to=$to&intervalMinutes=60")" = 404
           after=$(sql "SELECT md5(COALESCE(string_agg(row_to_json(s)::text, ','), '')) FROM bike_feed_state s; SELECT count(*) FROM bike_station_snapshots;")
           test "$before" = "$after"
           curl --fail --silent http://127.0.0.1:5080/openapi/v1.json | jq -S 'del(.servers)' > /tmp/mobility-schema.json

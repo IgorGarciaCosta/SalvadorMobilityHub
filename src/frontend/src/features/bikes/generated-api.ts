@@ -323,17 +323,35 @@ export interface components {
             /** Format: date-time */
             bucketStart: string;
             /** Format: int32 */
+            emptySamples: number;
+            /** Format: int32 */
+            fullSamples: number;
+            /** Format: int32 */
+            maxBikes: number;
+            /** Format: int32 */
+            maxDocks: number;
+            /** Format: int32 */
+            minBikes: number;
+            /** Format: int32 */
+            minDocks: number;
+            /** Format: int32 */
             samples: number;
         };
         StationHistoryResponse: {
+            /** Format: int32 */
+            expectedBuckets: number;
             /** Format: date-time */
             from: string;
             /** Format: int32 */
             intervalMinutes: number;
+            /** Format: int32 */
+            observedBuckets: number;
             points: components["schemas"]["StationHistoryPoint"][];
             stationId: string;
             /** Format: date-time */
             to: string;
+            /** Format: int32 */
+            totalSamples: number;
         };
         StationResponse: {
             address: null | string;
