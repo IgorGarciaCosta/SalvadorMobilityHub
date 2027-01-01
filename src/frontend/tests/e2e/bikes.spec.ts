@@ -92,7 +92,12 @@ test("shows a responsive dashboard, filters stations and opens details", async (
   await expect(
     page.getByRole("button", { name: /Parque Costa Azul/ }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Retirar", exact: true }).click();
+  await expect(page.locator(".map-filter-row .filters button svg")).toHaveCount(4);
+  await page.getByRole("button", { name: "Vaga livre", exact: true }).click();
+  await expect(page.locator(".station-row")).toHaveCount(2);
+  await page.getByRole("button", { name: "Indisponível", exact: true }).click();
+  await expect(page.locator(".station-row")).toHaveCount(0);
+  await page.getByRole("button", { name: "Com bicicleta", exact: true }).click();
   await expect(
     page.getByRole("button", { name: /Porto da Barra/ }),
   ).toHaveCount(0);
@@ -151,7 +156,7 @@ test("locates the user, sorts by distance, respects rental filters and clears", 
   await expect(rows.first()).toContainText("0 m");
   await expect(rows.first()).toContainText("Mais próxima");
   await expect(page.getByText("Você", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Retirar", exact: true }).click();
+  await page.getByRole("button", { name: "Com bicicleta", exact: true }).click();
   await expect(rows).toHaveCount(1);
   await expect(rows.first()).toContainText("Parque Costa Azul");
   await expect(rows.first()).toContainText("Mais próxima");
@@ -182,7 +187,7 @@ test("keeps stale rental choices visible and labels last observations", async ({
   await page.goto("/");
   await openDrawer(page);
   await expect(page.getByText("Última coleta", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: "Retirar", exact: true }).click();
+  await page.getByRole("button", { name: "Com bicicleta", exact: true }).click();
   await expect(page.getByText(/não são garantidas/)).toBeVisible();
   await expect(page.locator(".station-row")).toHaveCount(1);
   await expect(page.locator(".station-row").first()).toContainText("Dados desatualizados");

@@ -1,6 +1,7 @@
 import { lazy, Suspense, useRef, useState, type KeyboardEvent, type Dispatch, type SetStateAction } from "react";
 import { BarChart3, ChartNoAxesCombined, ChevronDown, ChevronUp, List, MapPin } from "lucide-react";
 import { filterOptions, type StationFilter } from "../features/bikes/availability";
+import { StationFilterIcon } from "../features/bikes/StationFilterIcon";
 import { formatDistance } from "../features/bikes/proximity";
 import { networkStatus } from "../features/bikes/networkStatus";
 import { StationDetail, StationList } from "../features/bikes/StationList";
@@ -139,7 +140,7 @@ function MapPanel({ dashboard: d, onSelect, onFilter, onLocate }: {
         <div className="map-filter-row">
           <div className="filters" aria-label="Filtrar estações">
             {filterOptions.map(item => (
-              <button key={item.id} type="button" aria-pressed={d.filter === item.id} className={d.filter === item.id ? "active" : ""} onClick={() => onFilter(item.id)}>{item.label}</button>
+              <button key={item.id} type="button" aria-pressed={d.filter === item.id} className={d.filter === item.id ? "active" : ""} onClick={() => onFilter(item.id)}><StationFilterIcon filter={item.id} /><span>{item.label}</span></button>
             ))}
           </div>
           {location || geolocation.status === "loading" ? (
