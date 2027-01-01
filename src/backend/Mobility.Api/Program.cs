@@ -29,7 +29,11 @@ if (connection.StartsWith("postgresql://", StringComparison.OrdinalIgnoreCase) |
 builder.Services.AddDbContext<MobilityDbContext>(options => options.UseNpgsql(connection,
     postgres => postgres.UseNetTopologySuite()));
 builder.Services.AddScoped<IBikeStore, PostgresBikeStore>();
-builder.Services.AddScoped<BikeService>();
+var freshnessMinutes = builder.Configuration.GetValue("BikeRead:FreshnessMinutes", BikeService.DefaultFreshnessMinutes);
+if (freshnessMinutes is < 1 or > 120)
+    throw new InvalidOperationException("BikeRead:FreshnessMinutes must be between 1 and 120.");
+builder.Services.AddScoped(services => new BikeService(
+    services.GetRequiredService<IBikeStore>(), services.GetRequiredService<TimeProvider>(), freshnessMinutes));
 builder.Services.AddHttpClient<IBikeFeedProvider, GbfsClient>((services, http) =>
 {
     var options = services.GetRequiredService<Microsoft.Extensions.Options.IOptions<GbfsOptions>>().Value;

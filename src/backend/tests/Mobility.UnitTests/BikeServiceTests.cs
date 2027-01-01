@@ -49,6 +49,50 @@ public class BikeServiceTests
         Assert.Equal(0, result.Summary.OperationalStations);
     }
 
+    [Theory]
+    [InlineData(5)]
+    [InlineData(20)]
+    [InlineData(65)]
+    public async Task FreshnessWindowIncludesBoundaryButExcludesOlderObservations(int minutes)
+    {
+        var cutoff = Now.AddMinutes(-minutes);
+        var fake = new FakeStore(new[] {
+            Station("boundary", 5, 5, cutoff),
+            Station("expired", 5, 5, cutoff.AddSeconds(-1))
+        }, new(cutoff, cutoff, Now, true));
+        var service = new BikeService(fake, new FakeClock(), minutes);
+        var network = await service.GetNetworkAsync(default);
+        Assert.False(network.IsStale);
+        Assert.Equal(1, network.Summary.OperationalStations);
+        Assert.Equal(1, network.Summary.StaleStations);
+        Assert.False((await service.GetStationAsync("boundary", default))!.IsStale);
+        Assert.True((await service.GetStationAsync("expired", default))!.IsStale);
+        Assert.Equal(network.Stations, await service.GetStationsAsync(default));
+        await service.GetSummaryAsync(default);
+        Assert.Equal(cutoff, fake.SummaryCutoff);
+        Assert.False(fake.SummaryFeedStale);
+    }
+
+    [Theory]
+    [InlineData(20, true)]
+    [InlineData(20, false)]
+    [InlineData(65, true)]
+    [InlineData(65, false)]
+    public async Task ExpiredProviderTimestampOrCollectionMarksNetworkStale(int minutes, bool providerExpired)
+    {
+        var cutoff = Now.AddMinutes(-minutes);
+        var expired = cutoff.AddSeconds(-1);
+        var state = new FeedState(providerExpired ? expired : Now, providerExpired ? Now : expired, Now, true);
+        var fake = new FakeStore(new[] { Station("1", 5, 5, Now) }, state);
+        var service = new BikeService(fake, new FakeClock(), minutes);
+        var network = await service.GetNetworkAsync(default);
+        Assert.True(network.IsStale);
+        Assert.True(network.Stations[0].IsStale);
+        Assert.Equal(0, network.Summary.OperationalStations);
+        await service.GetSummaryAsync(default);
+        Assert.True(fake.SummaryFeedStale);
+    }
+
     [Fact]
     public async Task StationLookupUsesSpecificQuery()
     {
@@ -154,6 +198,7 @@ public class BikeServiceTests
         public int HistoryCalls { get; private set; }
         public IReadOnlyList<StationHistoryPoint>? HistoryPoints { get; init; } = [];
         public DateTimeOffset SummaryCutoff { get; private set; }
+        public bool SummaryFeedStale { get; private set; }
         public Task<BikeNetworkSnapshot> GetNetworkSnapshotAsync(CancellationToken ct) =>
             Task.FromResult(new BikeNetworkSnapshot(stations, state));
         public Task<IReadOnlyList<StationView>> ListAsync(CancellationToken ct)
@@ -166,6 +211,7 @@ public class BikeServiceTests
         public Task<NetworkSummary> GetSummaryAsync(DateTimeOffset cutoff, bool feedStale, CancellationToken ct)
         {
             SummaryCutoff = cutoff;
+            SummaryFeedStale = feedStale;
             return Task.FromResult(new NetworkSummary(stations.Count, 0, 0, 0, 0, 0, 0));
         }
         public Task<IReadOnlyList<StationHistoryPoint>?> GetHistoryAsync(string id, DateTimeOffset from,
