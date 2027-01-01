@@ -2,9 +2,10 @@ using Mobility.Domain.Bikes;
 
 namespace Mobility.Application.Bikes;
 
-public sealed class BikeService(IBikeStore store, TimeProvider clock)
+public sealed class BikeService(IBikeStore store, TimeProvider clock, int freshnessMinutes = BikeService.DefaultFreshnessMinutes)
 {
-    public static readonly TimeSpan Freshness = TimeSpan.FromMinutes(5);
+    public const int DefaultFreshnessMinutes = 5;
+    private readonly TimeSpan freshness = TimeSpan.FromMinutes(freshnessMinutes);
 
     public async Task<BikeNetworkResponse> GetNetworkAsync(CancellationToken cancellationToken)
     {
@@ -42,7 +43,7 @@ public sealed class BikeService(IBikeStore store, TimeProvider clock)
     {
         var now = clock.GetUtcNow();
         var state = await store.GetFeedStateAsync(ct);
-        return await store.GetSummaryAsync(now - Freshness, IsFeedStale(state, now), ct);
+        return await store.GetSummaryAsync(now - freshness, IsFeedStale(state, now), ct);
     }
 
     public async Task<StationHistoryResponse?> GetHistoryAsync(string id, DateTimeOffset from,
@@ -79,19 +80,19 @@ public sealed class BikeService(IBikeStore store, TimeProvider clock)
         return remainder < 0 ? quotient - 1 : quotient;
     }
 
-    private static bool IsFeedStale(FeedState state, DateTimeOffset now) =>
-        state.LastFeedUpdatedAt is null || now - state.LastFeedUpdatedAt.Value > Freshness ||
-        state.LastSuccessAt is null || now - state.LastSuccessAt.Value > Freshness;
+    private bool IsFeedStale(FeedState state, DateTimeOffset now) =>
+        state.LastFeedUpdatedAt is null || now - state.LastFeedUpdatedAt.Value > freshness ||
+        state.LastSuccessAt is null || now - state.LastSuccessAt.Value > freshness;
 
-    private static StationResponse[] ToResponses(IReadOnlyList<StationView> data, DateTimeOffset now, bool feedStale) =>
+    private StationResponse[] ToResponses(IReadOnlyList<StationView> data, DateTimeOffset now, bool feedStale) =>
         data.Select(x => ToResponse(x, now, feedStale))
             .OrderBy(x => x.Name, StringComparer.InvariantCultureIgnoreCase).ToArray();
 
-    private static StationResponse ToResponse(StationView view, DateTimeOffset now, bool feedStale)
+    private StationResponse ToResponse(StationView view, DateTimeOffset now, bool feedStale)
     {
         var s = view.Definition;
         var o = view.Observation;
-        var stale = feedStale || o is null || now - o.ReportedAt > Freshness;
+        var stale = feedStale || o is null || now - o.ReportedAt > freshness;
         return new(s.Id, s.Name, s.Address, s.Latitude, s.Longitude, s.Capacity,
             o?.Bikes, o?.Docks, o?.IsInstalled, o?.IsRenting, o?.IsReturning,
             o?.ReportedAt, StationAvailability.Classify(o), stale);

@@ -18,6 +18,8 @@ services:
         value: "10000"
       - key: Gbfs__BackgroundEnabled
         value: "false"
+      - key: BikeRead__FreshnessMinutes
+        value: "20"
   - type: web
     name: salvador-mobility-api-dev
     runtime: docker
@@ -37,3 +39,5 @@ services:
         value: "10000"
       - key: Gbfs__BackgroundEnabled
         value: "false"
+      - key: BikeRead__FreshnessMinutes
+        value: "65"
