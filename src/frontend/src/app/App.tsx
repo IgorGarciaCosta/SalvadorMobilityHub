@@ -1,3 +1,4 @@
+import { networkStatus } from "../features/bikes/networkStatus";
 import { useBikeDashboard } from "./useBikeDashboard";
 import { Topbar, NetworkOverview, Footer } from "./NetworkOverview";
 import { StationPanel, MapPanel } from "./Workspace";
@@ -6,7 +7,7 @@ export default function App() {
   const dashboard = useBikeDashboard();
   return (
     <div className="app-shell">
-      <Topbar fresh={Boolean(dashboard.data && !dashboard.data.isStale && !dashboard.isError)} pending={dashboard.isPending} />
+      <Topbar status={networkStatus(dashboard.data, dashboard.isError)} pending={dashboard.isPending} />
       <main>
         <NetworkOverview
           data={dashboard.data}

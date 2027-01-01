@@ -2,8 +2,9 @@ import type { ReactNode } from "react";
 import { Activity, Bike, CircleAlert, MapPin, ParkingCircle, RefreshCw, WifiOff } from "lucide-react";
 import type { BikeNetwork } from "../features/bikes/types";
 import { formatTime } from "../features/bikes/availability";
+import { networkStatus, lastKnownSummary, type NetworkStatus } from "../features/bikes/networkStatus";
 
-export function Topbar({ fresh, pending }: { fresh: boolean; pending: boolean }) {
+export function Topbar({ status, pending }: { status: NetworkStatus; pending: boolean }) {
   return (
     <header className="topbar">
       <div className="brand">
@@ -15,8 +16,8 @@ export function Topbar({ fresh, pending }: { fresh: boolean; pending: boolean })
       </div>
       <div className="header-meta">
         <span className="city"><MapPin size={16} /> Salvador, Bahia</span>
-        <span className={"live-badge " + (fresh ? "on" : "off")} role="status">
-          <i />{fresh ? "Dados recentes" : pending ? "Conectando" : "Dados não atualizados"}
+        <span className={"live-badge " + (status === "fresh" ? "on" : "off")} role="status">
+          <i />{pending ? "Conectando" : status === "fresh" ? "Dados recentes" : status === "periodic" ? "Última coleta" : status === "overdue" ? "Coleta atrasada" : status === "failed" ? "Falha na coleta/API" : "Aguardando dados"}
         </span>
       </div>
     </header>
@@ -31,8 +32,22 @@ interface OverviewProps {
 }
 
 export function NetworkOverview({ data, isError, isFetching, onRefresh }: OverviewProps) {
-  const summary = data?.summary;
-  const noFreshData = !data || (data.summary.operationalStations === 0 && data.summary.staleStations > 0);
+  const status = networkStatus(data, isError);
+  const summary = lastKnownSummary(data?.stations ?? []);
+  const coverage = `${summary.known}/${data?.stations.length ?? 0} estações com leitura`;
+  const fresh = status === "fresh" && !data?.summary.staleStations;
+  const countLabel = fresh ? "Leituras recentes" : "Últimas leituras";
+  const notice = isError
+    ? "Não foi possível consultar a API. Os últimos dados carregados podem estar desatualizados."
+    : status === "failed"
+      ? "A última coleta falhou. As últimas leituras podem não refletir a disponibilidade atual."
+      : status === "waiting"
+        ? "Aguardando a primeira coleta da rede de bicicletas."
+        : status === "overdue"
+          ? "A fonte ou coleta está atrasada. Os dados exibidos são as últimas observações recebidas."
+          : status === "periodic"
+            ? "Dados coletados periodicamente, com mais de cinco minutos. A disponibilidade pode ter mudado."
+            : null;
   return (
     <>
       <section className="intro">
@@ -51,21 +66,16 @@ export function NetworkOverview({ data, isError, isFetching, onRefresh }: Overvi
           </button>
         </div>
       </section>
-      {(isError || data?.isStale || (data && data.stations.length === 0)) && (
+      {notice && (
         <div className="notice" role="status">
-          <WifiOff size={19} aria-hidden />
-          <span>{isError
-            ? "Não foi possível consultar a API. Os últimos dados carregados podem estar desatualizados."
-            : data?.stations.length === 0
-              ? "Aguardando a primeira coleta da rede de bicicletas."
-              : "Os dados têm mais de cinco minutos ou a última coleta falhou. Exibindo a última informação recebida."}</span>
+          <WifiOff size={19} aria-hidden /><span>{notice}</span>
         </div>
       )}
       <section className="metrics" aria-label="Resumo da rede">
-        <Metric icon={<Bike />} label="Bicicletas disponíveis" value={noFreshData ? "-" : summary?.bikes ?? "-"} tone="green" detail="Em estações operacionais" />
-        <Metric icon={<ParkingCircle />} label="Vagas livres" value={noFreshData ? "-" : summary?.docks ?? "-"} tone="blue" detail="Para devolução" />
-        <Metric icon={<MapPin />} label="Estações ativas" value={summary ? String(summary.operationalStations) + "/" + summary.stations : "-"} tone="neutral" detail="Na rede de Salvador" />
-        <Metric icon={<CircleAlert />} label="Estações sem bikes" value={noFreshData ? "-" : summary?.empty ?? "-"} tone="orange" detail="Em estações operacionais" />
+        <Metric icon={<Bike />} label={fresh ? "Bicicletas disponíveis" : "Bicicletas na última leitura"} value={summary.known ? summary.bikes : "-"} tone="green" detail={countLabel + " · " + coverage} />
+        <Metric icon={<ParkingCircle />} label={fresh ? "Vagas livres" : "Vagas na última leitura"} value={summary.known ? summary.docks : "-"} tone="blue" detail={countLabel + " · " + coverage} />
+        <Metric icon={<MapPin />} label="Estações operacionais" value={summary.known ? summary.operational + "/" + summary.known : "-"} tone="neutral" detail={countLabel + " · " + coverage} />
+        <Metric icon={<CircleAlert />} label="Estações sem bikes" value={summary.known ? summary.empty : "-"} tone="orange" detail={countLabel + " · " + coverage} />
       </section>
     </>
   );

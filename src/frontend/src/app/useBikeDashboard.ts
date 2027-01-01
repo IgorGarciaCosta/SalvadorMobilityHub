@@ -20,7 +20,12 @@ export function useBikeDashboard() {
   const [filter, setFilter] = useState<StationFilter>("all");
   const [selectedId, setSelectedId] = useState<string>();
   const geolocation = useGeolocation();
-  const allStations = query.data?.stations ?? emptyStations;
+  const allStations = useMemo(
+    () => (query.data?.stations ?? emptyStations).map((station) =>
+      query.isError ? { ...station, isStale: true } : station,
+    ),
+    [query.data, query.isError],
+  );
   const filtered = useMemo(
     () => filterStations(allStations, term, filter),
     [allStations, term, filter],

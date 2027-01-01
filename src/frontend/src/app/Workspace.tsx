@@ -25,6 +25,9 @@ export function StationPanel({ dashboard: d }: { dashboard: Dashboard }) {
             <button key={item.id} aria-pressed={d.filter === item.id} className={d.filter === item.id ? "active" : ""} onClick={() => d.setFilter(item.id)}>{item.label}</button>
           ))}
         </div>
+        {(d.filter === "rent" || d.filter === "return") && d.allStations.some((station) => station.isStale) && (
+          <small className="filter-notice" role="status">Inclui a última leitura disponível. Bicicletas e vagas não são garantidas.</small>
+        )}
       </div>
       {d.selected && <StationDetail station={d.selected} distance={d.selectedDistance} onClose={() => d.setSelectedId(undefined)} />}
       {d.isPending

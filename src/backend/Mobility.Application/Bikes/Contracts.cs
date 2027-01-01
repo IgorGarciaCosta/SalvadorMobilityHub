@@ -17,10 +17,8 @@ public sealed record StationHistoryPoint(DateTimeOffset BucketStart, double Aver
 public sealed record StationHistoryResponse(string StationId, DateTimeOffset From, DateTimeOffset To,
     int IntervalMinutes, IReadOnlyList<StationHistoryPoint> Points);
 
-public interface IBikeFeedProvider
+public interface IBikeFeedProvider : IMobilityFeedProvider<BikeFeed>
 {
-    MobilityFeedIdentity Identity => BikeFeedIdentity.Salvador;
-    Task<BikeFeed> FetchAsync(CancellationToken cancellationToken);
 }
 
 public interface IBikeStore

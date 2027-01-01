@@ -9,7 +9,7 @@ const station: Station = {
   ...location,
   capacity: 12, bikes: 4, docks: 8,
   isInstalled: true, isRenting: true, isReturning: true,
-  reportedAt: null, availability: "Available", isStale: false,
+  reportedAt: "2027-01-01T12:00:00Z", availability: "Available", isStale: false,
 };
 
 describe("station proximity", () => {
@@ -34,9 +34,9 @@ describe("station proximity", () => {
     const stations = [
       { ...station, bikes: 0 },
       { ...station, id: "2", latitude: -12.97, docks: 0 },
-      { ...station, id: "3", latitude: -12.99, isStale: true },
+      { ...station, id: "3", latitude: -12.979, isStale: true },
     ];
-    expect(rankByDistance(filterStations(stations, "", "rent"), location).stations[0].id).toBe("2");
+    expect(rankByDistance(filterStations(stations, "", "rent"), location).stations[0].id).toBe("3");
     expect(rankByDistance(filterStations(stations, "", "return"), location).stations[0].id).toBe("1");
   });
 

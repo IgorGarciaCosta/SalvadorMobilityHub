@@ -58,14 +58,14 @@ export function filterStations(
       return false;
     if (filter === "rent")
       return (
-        !station.isStale &&
+        station.reportedAt !== null &&
         station.isInstalled === true &&
         station.isRenting === true &&
         (station.bikes ?? 0) > 0
       );
     if (filter === "return")
       return (
-        !station.isStale &&
+        station.reportedAt !== null &&
         station.isInstalled === true &&
         station.isReturning === true &&
         (station.docks ?? 0) > 0
@@ -78,6 +78,9 @@ export function filterStations(
 
 const timeFormat = new Intl.DateTimeFormat("pt-BR", {
   timeZone: "America/Bahia",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
   hour: "2-digit",
   minute: "2-digit",
   second: "2-digit",
