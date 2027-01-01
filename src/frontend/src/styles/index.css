@@ -905,11 +905,14 @@ main {
   .workspace.with-history {
     grid-template-columns: minmax(255px, 290px) minmax(340px, 1.35fr) minmax(355px, 1fr);
     grid-template-rows: auto;
-    align-items: start;
+    align-items: stretch;
   }
   .workspace.with-history .stations-panel,
   .workspace.with-history .map-panel {
-    height: clamp(510px, calc(100dvh - 390px), 740px);
+    min-height: 510px;
+    max-height: 860px;
+    height: auto;
+    contain: size;
   }
   .workspace.with-history .history-panel { grid-column: auto; padding: 13px; }
   .workspace.with-history .history-metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); }

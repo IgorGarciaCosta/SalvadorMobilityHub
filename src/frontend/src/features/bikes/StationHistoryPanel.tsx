@@ -63,12 +63,6 @@ function HistoryBody({ data }: { data: StationHistory }) {
       </div>
       {hasData ? (
         <>
-          <div className="history-metrics">
-            <HistoryMetric name="Bicicletas · média / pico" value={`${formatHistoryValue(summary.averageBikes)} / ${formatHistoryValue(summary.maxBikes)}`} detail={`Mín. observado: ${formatHistoryValue(summary.minBikes)} · Pico: ${summary.bikePeakAt ? formatHistoryTime(summary.bikePeakAt, daily) : "—"}`} />
-            <HistoryMetric name="Vagas · média / pico" value={`${formatHistoryValue(summary.averageDocks)} / ${formatHistoryValue(summary.maxDocks)}`} detail={`Mín. observado: ${formatHistoryValue(summary.minDocks)} · Pico: ${summary.dockPeakAt ? formatHistoryTime(summary.dockPeakAt, daily) : "—"}`} />
-            <HistoryMetric name="Amostras sem bicicletas" value={String(summary.emptySamples)} detail={`De ${data.totalSamples} amostras`} />
-            <HistoryMetric name="Amostras sem vagas" value={String(summary.fullSamples)} detail={`De ${data.totalSamples} amostras`} />
-          </div>
           <div className="history-chart" aria-label="Gráfico histórico de bicicletas e vagas">
             <ResponsiveContainer width="100%" height="100%" minWidth={0}>
               <LineChart data={slots} margin={{ top: 12, right: 14, bottom: 4, left: 0 }} accessibilityLayer>
@@ -87,6 +81,12 @@ function HistoryBody({ data }: { data: StationHistory }) {
                   strokeDasharray="5 3" connectNulls={false} dot={{ r: 2 }} activeDot={{ r: 5 }} isAnimationActive={false} />
               </LineChart>
             </ResponsiveContainer>
+          </div>
+          <div className="history-metrics">
+            <HistoryMetric name="Bicicletas · média / pico" value={`${formatHistoryValue(summary.averageBikes)} / ${formatHistoryValue(summary.maxBikes)}`} detail={`Mín. observado: ${formatHistoryValue(summary.minBikes)} · Pico: ${summary.bikePeakAt ? formatHistoryTime(summary.bikePeakAt, daily) : "—"}`} />
+            <HistoryMetric name="Vagas · média / pico" value={`${formatHistoryValue(summary.averageDocks)} / ${formatHistoryValue(summary.maxDocks)}`} detail={`Mín. observado: ${formatHistoryValue(summary.minDocks)} · Pico: ${summary.dockPeakAt ? formatHistoryTime(summary.dockPeakAt, daily) : "—"}`} />
+            <HistoryMetric name="Amostras sem bicicletas" value={String(summary.emptySamples)} detail={`De ${data.totalSamples} amostras`} />
+            <HistoryMetric name="Amostras sem vagas" value={String(summary.fullSamples)} detail={`De ${data.totalSamples} amostras`} />
           </div>
           <p className="history-note">Espaços sem pontos representam intervalos sem amostras. Médias ponderadas pelo número de amostras; picos são máximos observados, com horário de início do intervalo (em caso de empate, o mais antigo).</p>
           <details className="history-table">

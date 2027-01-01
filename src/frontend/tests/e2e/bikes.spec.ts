@@ -230,11 +230,13 @@ test("opens station history, shows gaps, changes periods and adapts layout", asy
   if (process.env.HISTORY_SCREENSHOT_DIR) {
     await page.screenshot({ path: `${process.env.HISTORY_SCREENSHOT_DIR}/history-${testInfo.project.name}.png`, fullPage: true });
   }
-  await history.getByText("Ver dados do gráfico em tabela").click();
+  await history.getByText("Ver dados do gráfico em tabela").focus();
+  await history.getByText("Ver dados do gráfico em tabela").press("Enter");
   const rows = history.locator("tbody tr");
   await expect(rows).toHaveCount(24);
   await expect(rows.first()).toContainText("—");
-  await history.getByRole("button", { name: "7 dias" }).click();
+  await history.getByRole("button", { name: "7 dias" }).focus();
+  await history.getByRole("button", { name: "7 dias" }).press("Enter");
   await expect(history.getByText(/4\/168 intervalos/)).toBeVisible();
   await history.getByRole("button", { name: "30 dias" }).click();
   await expect(history.getByText(/4\/30 intervalos/)).toBeVisible();
