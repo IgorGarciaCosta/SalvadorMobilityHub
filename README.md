@@ -1,2 +1,127 @@
-# SalvadorMobilityHub
-Full-stack urban mobility intelligence platform for Salvador, Brazil, combining real-time bike-share and traffic data with historical public transit analytics using React, ASP.NET Core and PostgreSQL/PostGIS.
+# Salvador Mobility Hub
+
+A full-stack urban mobility dashboard for Salvador, Brazil. The first release tracks Bike Salvador's station network, ingests the official GBFS feed, stores historical observations in PostgreSQL/PostGIS and displays availability on a responsive map.
+
+## MVP
+- Live public GBFS data: station coordinates, capacity, available bikes and docks, operation flags and observation times.
+- Search stations by name or address, filter by rental/return availability or critical status, click markers or station rows to inspect details.
+- Network metrics and source health with a clear stale-data warning instead of simulated availability.
+- Background ingestion with cancellation, timeout, feed TTL, retry backoff, transactional updates and deduplicated historical snapshots.
+- Backend, database and frontend run with Docker Compose. No paid accounts or API keys are needed to run the bicycle MVP.
+
+## Preview
+
+Real data captured from the local MVP on 31 December 2026 (availability changes over time).
+
+![Desktop dashboard](docs/screenshots/desktop.png)
+
+[Mobile layout preview](docs/screenshots/mobile.png)
+
+## Architecture
+
+```
+Bike Salvador GBFS
+     | HTTP
+     v
+Mobility.Infrastructure (provider + worker)
+     | IBikeStore
+     v
+PostgreSQL / PostGIS  <-- EF Core migrations
+     ^
+     | read models
+Mobility.Application (use cases)
+     ^
+     | REST + OpenAPI
+Mobility.Api <----- React / TypeScript / TanStack Query / MapLibre
+```
+
+The backend is a modular monolith. Domain types and rules are independent of infrastructure; the application layer defines use cases and ports, and infrastructure implements external integrations and persistence. The API is the composition root. The frontend organizes its components by feature and consumes a single network envelope to avoid redundant requests.
+
+## Run locally
+
+Prerequisites: Docker Desktop or a compatible Docker Compose installation. Commands from the repository root:
+
+```powershell
+Copy-Item .env.example .env
+# Edit .env to replace POSTGRES_PASSWORD with a random local password.
+docker compose up -d --build
+```
+
+- Dashboard: http://localhost:8080
+- REST API: http://localhost:5080/api/v1/bikes/network
+- Health: http://localhost:5080/health/ready
+- The first poll may take up to a minute; the dashboard reports that explicitly.
+- Stop the app with `docker compose stop`. The database volume is preserved.
+
+The services bind to loopback by default. For production, use TLS, a managed PostGIS database, a suitable tile provider, secret management and a controlled migration job; do not expose the database port publicly. The default public OSM tile service is for low-volume development only; configure a licensed MapLibre style via `VITE_MAP_STYLE_URL` before a public or high-traffic deployment.
+
+### Development without containerizing the application
+
+```powershell
+docker compose up -d db
+$pass = (Get-Content .env | Where-Object { $_ -match '^POSTGRES_PASSWORD=' }) -replace '^POSTGRES_PASSWORD=', ''
+$env:ConnectionStrings__Mobility = "Host=localhost;Port=5433;Database=mobility;Username=mobility;Password=$pass"
+$env:Database__ApplyMigrations = "true"
+dotnet run --project src/backend/Mobility.Api
+```
+
+In a second terminal:
+
+```powershell
+cd src/frontend
+npm ci
+npm run dev
+```
+
+Open http://localhost:5173. Vite proxies /api to port 5080. OpenAPI is available in development at http://localhost:5080/openapi/v1.json.
+
+### REST endpoints
+- `GET /api/v1/bikes/network`: stations, summary and source freshness.
+- `GET /api/v1/bikes/stations`: station list.
+- `GET /api/v1/bikes/stations/{id}`: individual station.
+- `GET /api/v1/bikes/summary`: aggregate metrics.
+- `GET /health/live` and `GET /health/ready`.
+
+### Database and testing
+The initial EF migration creates `bike_stations` (SRID 4326 points and a GiST index), `bike_station_status`, `bike_station_snapshots` (primary key station ID + observation timestamp), and `bike_feed_state`. The database stores UTC timestamps; the UI displays America/Bahia time. Snapshots are collected every minute by default, respecting the source TTL; the cloud collector runs every 30 minutes, keeps 90 days of observations, and refreshes availability on API access. Historical charting and aggregation are planned.
+
+Backend fast tests:
+```powershell
+cd src/backend
+dotnet test tests/Mobility.UnitTests
+```
+
+The integration tests require a dedicated database named `mobility_test`:
+```powershell
+# From repository root, create the dedicated database once:
+docker compose exec -T db createdb -U mobility mobility_test
+$pass = (Get-Content .env | Where-Object { $_ -match '^POSTGRES_PASSWORD=' }) -replace '^POSTGRES_PASSWORD=', ''
+$env:MOBILITY_TEST_DB = "Host=localhost;Port=5433;Database=mobility_test;Username=mobility;Password=$pass"
+dotnet test src/backend/SalvadorMobilityHub.sln
+```
+
+Frontend tests:
+```powershell
+cd src/frontend
+npm ci
+npm run lint
+npm test
+npm run build
+npx playwright install chromium
+npm run test:e2e
+```
+
+CI is configured to run backend unit and PostGIS integration tests, frontend lint/unit/build, dependency audit and Chromium E2E checks at desktop and mobile viewport sizes.
+
+## Free cloud deployment
+
+See [Deployment](docs/deployment.md) for isolated development and production services, secrets, scheduled collection and CI/CD.
+
+## Data sources and limitations
+- [Bike Salvador GBFS 3.0 discovery](https://salvador.publicbikesystem.net/customer/gbfs/v3.0/gbfs.json), [Mobility Database metadata and CC BY 4.0 license](https://mobilitydatabase.org/feeds/gbfs/gbfs-bike_salvador). The feed describes stations, not GPS trajectories of individual bikes.
+- [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), see [tile usage policy](https://operations.osmfoundation.org/policies/tiles/).
+- Data shown may be delayed by the source, collection frequency and network conditions. No affiliation with Bike Itaú or the city is implied.
+- No rider identities or private location information are collected.
+
+## Next steps
+Historical charts, real-time push updates, forecasting and bike redistribution simulation; optional traffic integration after checking provider terms; historical public transit analytics using SUNT. These are planned, not implemented in the MVP.

@@ -1,0 +1,27 @@
+# Local planning (never publish)
+/PROJECT_PLAN.md
+
+# Build outputs and development settings
+**/bin/
+**/obj/
+**/node_modules/
+**/dist/
+**/coverage/
+**/TestResults/
+**/playwright-report/
+**/test-results/
+.vs/
+.idea/
+*.user
+*.suo
+.env
+.env.*
+!.env.example
+**/appsettings.Local.json
+*.log
+
+*.tsbuildinfo
+
+# Cloud deployment metadata (never commit local credentials)
+.vercel/
+

@@ -1,0 +1,47 @@
+services:
+  - type: web
+    name: salvador-mobility-api-prod
+    runtime: docker
+    plan: free
+    region: ohio
+    branch: main
+    dockerContext: ./src/backend
+    dockerfilePath: ./src/backend/Mobility.Api/Dockerfile
+    autoDeployTrigger: checksPass
+    healthCheckPath: /health/live
+    envVars:
+      - key: ConnectionStrings__Mobility
+        sync: false
+      - key: Cors__AllowedOrigins
+        sync: false
+      - key: ASPNETCORE_HTTP_PORTS
+        value: "10000"
+      - key: Database__ApplyMigrations
+        value: "true"
+      - key: Gbfs__BackgroundEnabled
+        value: "false"
+      - key: Gbfs__RefreshOnRead
+        value: "true"
+  - type: web
+    name: salvador-mobility-api-dev
+    runtime: docker
+    plan: free
+    region: ohio
+    branch: develop
+    dockerContext: ./src/backend
+    dockerfilePath: ./src/backend/Mobility.Api/Dockerfile
+    autoDeployTrigger: checksPass
+    healthCheckPath: /health/live
+    envVars:
+      - key: ConnectionStrings__Mobility
+        sync: false
+      - key: Cors__AllowedOrigins
+        sync: false
+      - key: ASPNETCORE_HTTP_PORTS
+        value: "10000"
+      - key: Database__ApplyMigrations
+        value: "true"
+      - key: Gbfs__BackgroundEnabled
+        value: "false"
+      - key: Gbfs__RefreshOnRead
+        value: "true"
