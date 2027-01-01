@@ -20,7 +20,7 @@ export function StationHistoryPanel({ station, selection, onSelectionChange }: {
       <div className="history-header">
         <div>
           <h2>{station.name}</h2>
-          <p>Disponibilidade observada ao longo do tempo.</p>
+
         </div>
         <div className="history-controls">
           <div className="filters" aria-label="Período do histórico">
@@ -59,11 +59,7 @@ function HistoryBody({ data }: { data: StationHistory }) {
       <p className="history-range">
         {formatHistoryTime(data.from)} até {formatHistoryTime(data.to)} · horário de Salvador · {daily ? "intervalos diários" : "intervalos de 1 hora"}
       </p>
-      <div className="history-coverage">
-        <strong>{data.observedBuckets}/{data.expectedBuckets} intervalos com amostras ({coverage}%)</strong>
-        <span>{data.totalSamples} {data.totalSamples === 1 ? "amostra" : "amostras"} coletadas. A cobertura conta intervalos observados, não o tempo de disponibilidade.</span>
-        <progress max={data.expectedBuckets} value={data.observedBuckets} aria-label="Intervalos com observações" />
-      </div>
+      <p className="history-sampling">{data.observedBuckets}/{data.expectedBuckets} intervalos com amostras ({coverage}%) · {data.totalSamples} amostras</p>
       {hasData ? (
         <>
           <div className="history-chart" aria-label="Gráfico histórico de bicicletas e vagas">
@@ -85,12 +81,20 @@ function HistoryBody({ data }: { data: StationHistory }) {
               </LineChart>
             </ResponsiveContainer>
           </div>
+          <details className="history-method history-summary">
+            <summary>Resumo e cobertura</summary>
+      <div className="history-coverage">
+        <strong>{data.observedBuckets}/{data.expectedBuckets} intervalos com amostras ({coverage}%)</strong>
+        <span>{data.totalSamples} {data.totalSamples === 1 ? "amostra" : "amostras"} coletadas. A cobertura conta intervalos observados, não o tempo de disponibilidade.</span>
+        <progress max={data.expectedBuckets} value={data.observedBuckets} aria-label="Intervalos com observações" />
+      </div>
           <div className="history-metrics">
             <HistoryMetric name="Bicicletas · média / pico" value={`${formatHistoryValue(summary.averageBikes)} / ${formatHistoryValue(summary.maxBikes)}`} detail={`Mín. observado: ${formatHistoryValue(summary.minBikes)} · Pico: ${summary.bikePeakAt ? formatHistoryTime(summary.bikePeakAt, daily) : "—"}`} />
             <HistoryMetric name="Vagas · média / pico" value={`${formatHistoryValue(summary.averageDocks)} / ${formatHistoryValue(summary.maxDocks)}`} detail={`Mín. observado: ${formatHistoryValue(summary.minDocks)} · Pico: ${summary.dockPeakAt ? formatHistoryTime(summary.dockPeakAt, daily) : "—"}`} />
             <HistoryMetric name="Amostras sem bicicletas" value={String(summary.emptySamples)} detail={`De ${data.totalSamples} amostras`} />
             <HistoryMetric name="Amostras sem vagas" value={String(summary.fullSamples)} detail={`De ${data.totalSamples} amostras`} />
           </div>
+          </details>
           <p className="history-note">Espaços sem pontos = intervalos sem amostras.</p>
           <details className="history-table">
             <summary>Ver dados do gráfico em tabela</summary>

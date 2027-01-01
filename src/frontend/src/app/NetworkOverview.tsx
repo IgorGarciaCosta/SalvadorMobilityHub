@@ -1,17 +1,10 @@
-import { Bike, CircleAlert, LocateFixed, MapPin, ParkingCircle, RefreshCw, Search, WifiOff, X } from "lucide-react";
+import { Bike, CircleAlert, MapPin, ParkingCircle, Search, WifiOff, X } from "lucide-react";
 import type { ReactNode } from "react";
 import type { BikeNetwork } from "../features/bikes/types";
-import { formatTime } from "../features/bikes/availability";
+import { colors, formatTime, labels } from "../features/bikes/availability";
 import { lastKnownSummary, type NetworkStatus } from "../features/bikes/networkStatus";
 
-export function Topbar({ term, onSearch, locating, onLocate, isFetching, onRefresh }: {
-  term: string;
-  onSearch: (term: string) => void;
-  locating: boolean;
-  onLocate: () => void;
-  isFetching: boolean;
-  onRefresh: () => void;
-}) {
+export function Topbar({ term, onSearch }: { term: string; onSearch: (term: string) => void }) {
   return (
     <header className="topbar">
       <div className="brand">
@@ -32,16 +25,6 @@ export function Topbar({ term, onSearch, locating, onLocate, isFetching, onRefre
         <input aria-label="Buscar estações" placeholder="Buscar estação ou endereço" value={term} onChange={event => onSearch(event.target.value)} />
         {term && <button type="button" className="icon-button clear-search" aria-label="Limpar busca" onClick={() => onSearch("")}><X size={17} aria-hidden /></button>}
       </div>
-      <div className="header-actions">
-        <button type="button" className="location-button" title="Minha localização" disabled={locating} onClick={onLocate}>
-          <LocateFixed size={19} aria-hidden />
-          <span>{locating ? "Localizando..." : "Minha localização"}</span>
-        </button>
-        <button type="button" className="refresh-button network-refresh" title="Atualizar" disabled={isFetching} onClick={onRefresh} aria-label="Atualizar">
-          <RefreshCw size={18} className={isFetching ? "spinning" : ""} aria-hidden />
-          <span>{isFetching ? "Atualizando..." : "Atualizar"}</span>
-        </button>
-      </div>
     </header>
   );
 }
@@ -54,41 +37,68 @@ interface OverviewProps {
 }
 
 export function NetworkOverview({ data, status, pending, isError }: OverviewProps) {
-  const summary = lastKnownSummary(data?.stations ?? []);
-  const fresh = status === "fresh" && !data?.summary.staleStations;
   const notice = isError
-    ? "Não foi possível consultar a API. Os últimos dados carregados podem estar desatualizados."
+    ? "Não foi possível consultar a API. Tente atualizar."
     : status === "failed"
-      ? "A última coleta falhou. As últimas leituras podem não refletir a disponibilidade atual."
+      ? "A última coleta falhou. A disponibilidade pode ter mudado."
       : status === "waiting"
-        ? pending ? null : "Aguardando a primeira coleta da rede de bicicletas."
+        ? pending ? null : "Aguardando a primeira coleta."
         : status === "overdue"
-          ? "A fonte ou coleta está atrasada. Os dados exibidos são as últimas observações recebidas."
+          ? "A fonte ou coleta está atrasada. Exibindo as últimas leituras."
           : status === "periodic"
-            ? "Dados coletados periodicamente, com mais de cinco minutos. A disponibilidade pode ter mudado."
+            ? "A disponibilidade pode ter mudado desde a coleta."
             : null;
   const statusLabel = pending ? "Conectando" : status === "fresh" ? "Dados recentes" : status === "periodic" ? "Última coleta" : status === "overdue" ? "Coleta atrasada" : status === "failed" ? "Falha na coleta/API" : "Aguardando dados";
   return (
     <section className="network-status" aria-label="Situação da rede">
-      <div className="network-strip">
-        <div className="source-meta">
-          <div className="source-heading">
-            <strong>Bike Salvador</strong>
-            <span className={"live-badge " + (status === "fresh" ? "on" : "off")} role="status"><i />{statusLabel}</span>
-          </div>
-          <div className="source-time">Atualização: {formatTime(data?.source.lastFeedUpdatedAt)} · coleta periódica</div>
+      <div className="source-meta">
+        <div className="source-heading">
+          <strong>Bike Salvador</strong>
+          <span className={"live-badge " + (status === "fresh" ? "on" : "off")} role="status"><i />{statusLabel}</span>
+          <span className="source-time" title="Última atualização da fonte">· {formatTime(data?.source.lastFeedUpdatedAt)}</span>
         </div>
-        <section className="network-kpis" aria-label="Resumo da rede">
-          <Metric icon={<Bike size={16} />} label={fresh ? "Bicicletas" : "Bicicletas · última leitura"} value={summary.known ? summary.bikes : "—"} tone="green" />
-          <Metric icon={<ParkingCircle size={16}/>} label={fresh ? "Vagas" : "Vagas · última leitura"} value={summary.known ? summary.docks : "—"} tone="blue" />
-          <Metric icon={<MapPin size={16}/>} label="Estações operacionais" value={summary.known ? summary.operational + "/" + summary.known : "—"} tone="neutral" />
-          <Metric icon={<CircleAlert size={16}/>} label="Estações sem bicicletas" value={summary.known ? summary.empty : "—"} tone="alert" />
-        </section>
+        {notice && <span className="network-notice" role="status"><WifiOff size={13} aria-hidden />{notice}</span>}
       </div>
-      <div className="network-caption">
-        <span>{fresh ? "Leituras recentes" : "Últimas leituras"} · {summary.known}/{data?.stations.length ?? 0} estações com leitura</span>
-        {notice && <span className="network-notice" role="status"><WifiOff size={14} aria-hidden />{notice}</span>}
+    </section>
+  );
+}
+
+export function NetworkStatistics({ data, status }: { data?: BikeNetwork; status: NetworkStatus }) {
+  const stations = data?.stations ?? [];
+  const summary = lastKnownSummary(stations);
+  const fresh = status === "fresh" && !data?.summary.staleStations;
+  const distribution = [
+    ...(["Available", "Limited", "Empty", "Full", "Unavailable", "Unknown"] as const).map(key => ({
+      name: labels[key], color: colors[key], count: stations.filter(s => !s.isStale && s.availability === key).length,
+    })),
+    { name: "Desatualizadas", color: "#74827f", count: stations.filter(s => s.isStale).length },
+  ].filter(item => item.count > 0);
+  return (
+    <section className="statistics-panel" aria-label="Estatísticas da rede">
+      <header className="statistics-heading">
+        <h2>Estatísticas da rede</h2>
+        <p>{fresh ? "Leituras recentes" : "Últimas leituras"} · {summary.known}/{stations.length} estações com leitura</p>
+      </header>
+      <div className="stats-metrics">
+        <Metric icon={<Bike size={19} />} label={fresh ? "Bicicletas" : "Bicicletas · última leitura"} value={summary.known ? summary.bikes : "—"} tone="green" />
+        <Metric icon={<ParkingCircle size={19}/>} label={fresh ? "Vagas" : "Vagas · última leitura"} value={summary.known ? summary.docks : "—"} tone="blue" />
+        <Metric icon={<MapPin size={19}/>} label="Estações operacionais" value={summary.known ? summary.operational + "/" + summary.known : "—"} tone="neutral" />
+        <Metric icon={<CircleAlert size={19}/>} label="Estações sem bicicletas" value={summary.known ? summary.empty : "—"} tone="alert" />
       </div>
+      <div className="stats-breakdown">
+        <h3>Estado das estações</h3>
+        {distribution.length ? <>
+          <div className="stats-bar" aria-hidden>{distribution.map(item => <span key={item.name} style={{ background: item.color, flexGrow: item.count }} />)}</div>
+          <ul>{distribution.map(item => (
+            <li key={item.name}><i style={{ background: item.color }} aria-hidden />{item.name}<strong>{item.count}</strong></li>
+          ))}</ul>
+        </> : <p>Sem observações disponíveis.</p>}
+        <p className="stats-note">Estado observado na última coleta. Estações desatualizadas aparecem separadamente; não é um histórico de viagens ou demanda.</p>
+      </div>
+      <details className="history-method">
+        <summary>Como estes dados são calculados</summary>
+        <p>Os totais de bicicletas e vagas consideram estações com leitura conhecida e operacionais na leitura. Uma estação desatualizada pode ter mudado desde a coleta. Nenhum valor foi estimado para estações sem leitura.</p>
+      </details>
     </section>
   );
 }

@@ -17,10 +17,6 @@ export default function App() {
       <Topbar
         term={dashboard.term}
         onSearch={term => { dashboard.setTerm(term); showStations(); }}
-        locating={dashboard.geolocation.status === "loading"}
-        onLocate={() => { showStations(); dashboard.geolocation.locate(); }}
-        isFetching={dashboard.isFetching}
-        onRefresh={() => void dashboard.refetch()}
       />
       <main>
         <NetworkOverview

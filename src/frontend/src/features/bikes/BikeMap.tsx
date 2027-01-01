@@ -1,6 +1,8 @@
+import { ChevronDown, ChevronUp, LocateFixed, Maximize, RefreshCw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import maplibregl, {
   type GeoJSONSource,
+  type Marker,
   type Map as MapLibreMap,
   type StyleSpecification,
 } from "maplibre-gl";
@@ -55,14 +57,19 @@ interface Props {
   location: UserLocation | null;
   selected: Station | undefined;
   onSelect: (id: string) => void;
+  onLocate: () => void;
+  locating: boolean;
+  onRefresh: () => void;
+  isFetching: boolean;
 }
 
-export function BikeMap({ stations, selected, onSelect, location }: Props) {
+export function BikeMap({ stations, selected, onSelect, location, onLocate, locating, onRefresh, isFetching }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const onSelectRef = useRef(onSelect);
   const [ready, setReady] = useState(false);
   const [mapError, setMapError] = useState(false);
+  const [legendExpanded, setLegendExpanded] = useState(false);
   const fitted = useRef(false);
   const selectedId = selected?.id,
     selectedLongitude = selected?.longitude,
@@ -94,24 +101,60 @@ export function BikeMap({ stations, selected, onSelect, location }: Props) {
       new maplibregl.NavigationControl({ showCompass: false }),
       "top-right",
     );
+    const clusterMarkers = new Map<number, Marker>();
+    // DOM cluster buttons avoid font/glyph dependencies and are keyboard accessible.
+    function updateClusters() {
+      if (!map.getSource("stations") || !map.isSourceLoaded("stations")) return;
+      const visible = new Set<number>();
+      const source = map.getSource("stations") as GeoJSONSource;
+      for (const feature of map.querySourceFeatures("stations")) {
+        const info = feature.properties;
+        if (!info?.cluster || typeof info.cluster_id !== "number" || feature.geometry.type !== "Point") continue;
+        const coordinates = feature.geometry.coordinates as [number, number];
+        if (!map.getBounds().contains(coordinates)) continue;
+        const id = info.cluster_id;
+        visible.add(id);
+        const existing = clusterMarkers.get(id);
+        if (existing) {
+          const previous = existing.getLngLat();
+          if (previous.lng !== coordinates[0] || previous.lat !== coordinates[1]) existing.setLngLat(coordinates);
+          const element = existing.getElement();
+          if (element.textContent !== String(info.point_count)) {
+            element.textContent = String(info.point_count);
+            element.setAttribute("aria-label", `Ampliar grupo de ${info.point_count} estações`);
+            element.title = `${info.point_count} estações`;
+          }
+          continue;
+        }
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "cluster-marker";
+        button.textContent = String(info.point_count);
+        button.setAttribute("aria-label", `Ampliar grupo de ${info.point_count} estações`);
+        button.title = `${info.point_count} estações`;
+        button.addEventListener("click", event => {
+          event.stopPropagation();
+          void source.getClusterExpansionZoom(id).then(zoom => {
+            if (mapRef.current === map) map.easeTo({ center: clusterMarkers.get(id)?.getLngLat() ?? coordinates, zoom, duration: 400 });
+          }).catch(() => { /* Source can refresh while a group is being opened. */ });
+        });
+        clusterMarkers.set(id, new maplibregl.Marker({ element: button }).setLngLat(coordinates).addTo(map));
+      }
+      for (const [id, marker] of clusterMarkers) {
+        if (!visible.has(id)) { marker.remove(); clusterMarkers.delete(id); }
+      }
+    }
+
+    map.on("render", updateClusters);
     map.on("load", () => {
-      map.addSource("stations", { type: "geojson", data: empty });
-      map.addLayer({
-        id: "station-halo",
-        type: "circle",
-        source: "stations",
-        paint: {
-          "circle-radius": 13,
-          "circle-color": ["get", "color"],
-          "circle-opacity": 0.18,
-        },
-      });
+      map.addSource("stations", { type: "geojson", data: empty, cluster: true, clusterRadius: 44, clusterMaxZoom: 12 });
       map.addLayer({
         id: "station-dot",
         type: "circle",
         source: "stations",
+        filter: ["!", ["has", "point_count"]],
         paint: {
-          "circle-radius": 8,
+          "circle-radius": 7,
           "circle-color": ["get", "color"],
           "circle-stroke-width": 2,
           "circle-stroke-color": "#fff",
@@ -156,7 +199,7 @@ export function BikeMap({ stations, selected, onSelect, location }: Props) {
         type: "circle",
         source: "user-location",
         paint: {
-          "circle-radius": 8,
+          "circle-radius": 7,
           "circle-color": "#2276d7",
           "circle-stroke-width": 3,
           "circle-stroke-color": "#fff",
@@ -168,6 +211,8 @@ export function BikeMap({ stations, selected, onSelect, location }: Props) {
     observer.observe(host.current);
     return () => {
       observer.disconnect();
+      map.off("render", updateClusters);
+      clusterMarkers.forEach(marker => marker.remove());
       map.remove();
       mapRef.current = null;
       fitted.current = false;
@@ -256,28 +301,39 @@ export function BikeMap({ stations, selected, onSelect, location }: Props) {
           Carregando mapa…
         </div>
       )}
-      {ready && stations.length > 0 && (
-        <button className="fit-map-button" onClick={fitStations}>
-          Enquadrar estações
+      <div className="map-tools" aria-label="Controles do mapa">
+        <button type="button" className="map-tool" title="Minha localização" aria-label="Minha localização" disabled={locating} onClick={onLocate}>
+          <LocateFixed size={20} aria-hidden />
         </button>
-      )}
-      <div className="map-legend" aria-label="Legenda do mapa">
-        {location && <span><i style={{ background: "#2276d7" }} />Você</span>}
-        {[
-          ["Available", "Disponível"],
-          ["Limited", "Poucos"],
-          ["Empty", "Sem bikes"],
-          ["Full", "Sem vagas"],
-          ["Unknown", "Desatualizada"],
-        ].map(([state, label]) => {
-          const color = colors[state as keyof typeof colors];
-          return (
-            <span key={state}>
-              <i style={{ background: color }} />
-              {label}
-            </span>
-          );
-        })}
+        <button type="button" className="map-tool" title="Atualizar" aria-label="Atualizar" disabled={isFetching} onClick={onRefresh}>
+          <RefreshCw size={19} className={isFetching ? "spinning" : ""} aria-hidden />
+        </button>
+        {ready && stations.length > 0 && (
+          <button type="button" className="map-tool fit-map-button" title="Enquadrar estações" aria-label="Enquadrar estações" onClick={fitStations}>
+            <Maximize size={19} aria-hidden />
+          </button>
+        )}
+      </div>
+      <div className="map-legend">
+        {legendExpanded && (
+          <div className="legend-items" id="map-legend-items" aria-label="Legenda do mapa">
+            {[
+              ["Available", "Disponível"],
+              ["Limited", "Poucas bicicletas ou vagas"],
+              ["Empty", "Sem bicicletas"],
+              ["Full", "Sem vagas"],
+              ["Unknown", "Desatualizada ou sem leitura"],
+            ].map(([state, label]) => (
+              <span key={state}><i style={{ background: colors[state as keyof typeof colors] }} />{label}</span>
+            ))}
+          </div>
+        )}
+        <div className="legend-controls">
+          <button type="button" className="legend-toggle" aria-expanded={legendExpanded} aria-controls="map-legend-items" onClick={() => setLegendExpanded(value => !value)}>
+            {legendExpanded ? <ChevronDown size={14} aria-hidden /> : <ChevronUp size={14} aria-hidden />} Legenda
+          </button>
+          {location && <span className="location-key"><i style={{ background: "#2276d7" }} />Você</span>}
+        </div>
       </div>
     </div>
   );

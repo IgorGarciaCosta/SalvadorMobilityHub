@@ -1,6 +1,6 @@
 import { test, expect, type Page } from "@playwright/test";
 
-async function mockNetwork(page: Page, minutesOld = 0) {
+async function mockNetwork(page: Page, minutesOld = 0, copies = 1) {
   const observed = new Date(Date.now() - minutesOld * 60_000).toISOString();
   await page.route("**/api/v1/bikes/network", (route) =>
     route.fulfill({
@@ -38,10 +38,10 @@ async function mockNetwork(page: Page, minutesOld = 0) {
             availability: "Empty",
             isStale: minutesOld > 5,
           },
-        ],
+        ].flatMap(station => Array.from({ length: copies }, (_, index) => index === 0 ? station : { ...station, id: station.id + "-" + index, name: station.name + " " + index, latitude: station.latitude + index * .0001 })),
         summary: {
-          stations: 2,
-          operationalStations: 2,
+          stations: 2 * copies,
+          operationalStations: 2 * copies,
           bikes: 4,
           docks: 19,
           empty: 1,
@@ -81,9 +81,10 @@ test("shows a responsive dashboard, filters stations and opens details", async (
   await expect(page.getByRole("textbox", { name: "Buscar estações" })).toHaveCount(1);
   await expect(page.getByRole("banner").getByRole("textbox", { name: "Buscar estações" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Atualizar", exact: true })).toHaveCount(1);
+  await expect(page.locator(".network-kpi")).toHaveCount(0);
   await expect(page.locator(".header-search")).toHaveCSS("border-radius", "9999px");
-  await expect(page.locator(".header-actions .location-button")).toHaveCSS("border-radius", "9999px");
-  await expect(page.locator(".header-actions .refresh-button")).toHaveCSS("border-radius", "9999px");
+  await expect(page.locator(" .map-tools .map-tool").first()).toHaveCSS("border-radius", "50%");
+  await expect(page.locator(" .map-tools .map-tool").nth(1)).toHaveCSS("border-radius", "50%");
   await expect(page.locator("body")).toHaveCSS("background-image", /linear-gradient\((?:180deg,\s*)?rgb\(255, 254, 250\).*rgb\(220, 235, 225\)/);
   await expect(page.locator(".map-host")).toBeVisible();
   const mapBox = await page.locator(".map-host").boundingBox();
@@ -185,7 +186,9 @@ test("keeps stale rental choices visible and labels last observations", async ({
   await expect(page.getByText(/não são garantidas/)).toBeVisible();
   await expect(page.locator(".station-row")).toHaveCount(1);
   await expect(page.locator(".station-row").first()).toContainText("Dados desatualizados");
-  await expect(page.locator(".station-row").first()).toContainText("Última leitura:");
+  await page.locator(".station-row").first().click();
+  await expect(page.getByRole("article", { name: "Detalhes da estação" })).toContainText("Atualização:");
+  await page.getByRole("tab", { name: "Estatísticas" }).click();
   await expect(page.locator(".network-kpi.green strong")).toHaveText("4");
   await expect(page.locator(".network-kpi.green small")).toContainText("última leitura");
 });
@@ -232,8 +235,8 @@ test("opens station history, shows gaps, changes periods and adapts layout", asy
   const history = page.getByRole("region", { name: "Histórico da estação" });
   await expect(history).toBeVisible();
   await expect(history.getByRole("heading")).toContainText("Parque Costa Azul");
-  await expect(history.getByText(/4\/24 intervalos/)).toBeVisible();
-  await expect(history.getByText(/8 amostras coletadas/)).toBeVisible();
+  await expect(history.locator(".history-sampling")).toContainText("4/24 intervalos");
+  await expect(history.locator(".history-sampling")).toContainText("8 amostras");
   await expect(history.getByText(/Espaços sem pontos/)).toBeVisible();
   await expect(history.locator(".recharts-surface").first()).toBeVisible();
   const box = await history.boundingBox();
@@ -252,9 +255,9 @@ test("opens station history, shows gaps, changes periods and adapts layout", asy
   await expect(rows.first()).toContainText("—");
   await history.getByRole("button", { name: "7 dias" }).focus();
   await history.getByRole("button", { name: "7 dias" }).press("Enter");
-  await expect(history.getByText(/4\/168 intervalos/)).toBeVisible();
+  await expect(history.locator(".history-sampling")).toContainText("4/168 intervalos");
   await history.getByRole("button", { name: "30 dias" }).click();
-  await expect(history.getByText(/4\/30 intervalos/)).toBeVisible();
+  await expect(history.locator(".history-sampling")).toContainText("4/30 intervalos");
   await expect(history.getByText(/intervalos diários/)).toBeVisible();
   await page.getByRole("tab", { name: /Estações/ }).click();
   await page.getByRole("button", { name: /Porto da Barra/ }).click();
@@ -271,7 +274,7 @@ test("handles empty history without drawing fake availability", async ({ page })
   await page.getByRole("tab", { name: "Histórico" }).click();
   await expect(page.getByText(/Ainda não há observações/)).toBeVisible();
   await expect(page.locator(".history-chart")).toHaveCount(0);
-  await expect(page.getByText(/0\/24 intervalos/)).toBeVisible();
+  await expect(page.locator(".history-sampling")).toContainText("0/24 intervalos");
 });
 
 test("history error does not break stations and map", async ({ page }) => {
@@ -308,12 +311,12 @@ test("selects a rendered map marker and preserves history across tabs", async ({
   await canvas.click({ position: { x: box!.width / 2, y: box!.height / 2 } });
   await expect(page.getByRole("article", { name: "Detalhes da estação" })).toContainText("Parque Costa Azul");
   await page.getByRole("tab", { name: /Estações/ }).focus();
-  await page.getByRole("tab", { name: /Estações/ }).press("End");
+  await page.getByRole("tab", { name: /Estações/ }).press("ArrowRight");
   await expect(page.getByRole("tab", { name: "Histórico" })).toHaveAttribute("aria-selected", "true");
   const history = page.getByRole("region", { name: "Histórico da estação" });
   await expect(history.getByRole("heading")).toContainText("Parque Costa Azul");
   await history.getByRole("button", { name: "7 dias" }).click();
-  await expect(history.getByText(/4\/168 intervalos/)).toBeVisible();
+  await expect(history.locator(".history-sampling")).toContainText("4/168 intervalos");
   await page.getByRole("tab", { name: "Histórico" }).press("Home");
   await expect(page.getByRole("article", { name: "Detalhes da estação" })).toBeVisible();
   await page.getByRole("button", { name: "Ver histórico" }).click();
@@ -366,4 +369,57 @@ test("captures initial map-first layout and selected details", async ({ page }, 
   if (process.env.DESIGN_SCREENSHOT_DIR) {
     await page.screenshot({ path: `${process.env.DESIGN_SCREENSHOT_DIR}/selected-${testInfo.project.name}.png`, fullPage: true });
   }
+});
+
+test("statistics is separate from home and shows real observation counts", async ({ page }) => {
+  await mockNetwork(page);
+  await page.goto("/");
+  await expect(page.locator(".network-kpi")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Atualizar" })).toBeVisible();
+  await page.getByRole("tab", { name: "Estatísticas" }).click();
+  const statistics = page.getByRole("region", { name: "Estatísticas da rede" });
+  await expect(statistics).toBeVisible();
+  await expect(statistics.locator(".network-kpi.green strong")).toHaveText("4");
+  await expect(statistics.locator(".network-kpi.blue strong")).toHaveText("19");
+  await expect(statistics.getByText("Estado das estações")).toBeVisible();
+  await expect(statistics.getByRole("listitem")).toHaveCount(2);
+  await page.getByRole("tab", { name: "Estatísticas" }).press("Home");
+  await expect(page.getByRole("tab", { name: "Estações" })).toHaveAttribute("aria-selected", "true");
+  await expect(page.locator(".network-kpi")).toHaveCount(0);
+});
+
+test("map legend expands, low-zoom groups can be opened", async ({ page }) => {
+  await mockNetwork(page);
+  await page.goto("/");
+  const legend = page.getByRole("button", { name: "Legenda" });
+  await expect(legend).toHaveAttribute("aria-expanded", "false");
+  await legend.click();
+  await expect(legend).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByText("Desatualizada ou sem leitura")).toBeVisible();
+  await legend.click();
+  await expect(page.getByText("Desatualizada ou sem leitura")).toHaveCount(0);
+  const zoomOut = page.locator(".maplibregl-ctrl-zoom-out");
+  await expect(zoomOut).toBeVisible();
+  for (let i = 0; i < 6; i++) {
+    await zoomOut.click({ force: true });
+    await page.waitForTimeout(350);
+    if (await page.locator(".cluster-marker").count()) break;
+  }
+  const cluster = page.getByRole("button", { name: /Ampliar grupo de 2 estações/ });
+  await expect(cluster).toBeVisible({ timeout: 8000 });
+  await cluster.click();
+  await expect(cluster).toHaveCount(0, { timeout: 8000 });
+});
+
+test("a full network list cannot expand the desktop map beyond the viewport", async ({ page }) => {
+  await mockNetwork(page, 0, 35);
+  await page.goto("/");
+  await openDrawer(page);
+  await expect(page.locator(".station-row")).toHaveCount(70);
+  const map = await page.locator(".map-panel").boundingBox();
+  expect(map).toBeTruthy();
+  expect(map!.y + map!.height).toBeLessThanOrEqual((page.viewportSize()?.height ?? 900) + 10);
+  expect(await page.locator(".station-list").evaluate(el => el.scrollHeight > el.clientHeight)).toBeTruthy();
+  await page.locator(".station-row").first().click();
+  expect(await page.evaluate(() => document.documentElement.scrollHeight <= document.querySelector(".app-shell")!.getBoundingClientRect().height + 2)).toBeTruthy();
 });
