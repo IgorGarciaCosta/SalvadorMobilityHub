@@ -107,6 +107,11 @@ export function StationDetail({
         <span>Capacidade: {station.capacity}</span>
         <span>Atualização: {formatTime(station.reportedAt)}</span>
       </div>
+      <button className="refresh-button history-link" type="button" onClick={() => {
+        const history = document.getElementById("station-history");
+        history?.scrollIntoView({ block: "start", behavior: "smooth" });
+        history?.focus({ preventScroll: true });
+      }}>Ver histórico</button>
       {station.isRenting === false && (
         <small className="detail-warning">
           Retirada temporariamente indisponível.

@@ -185,3 +185,81 @@ test("identifies overdue collection", async ({ page }) => {
   await expect(page.getByText(/fonte ou coleta está atrasada/)).toBeVisible();
   await expect(page.locator(".station-row")).toHaveCount(2);
 });
+async function mockHistory(page: Page, mode: "data" | "empty" | "error" = "data") {
+  await page.route("**/api/v1/bikes/stations/*/history?*", route => {
+    if (mode === "error") return route.fulfill({ status: 503 });
+    const url = new URL(route.request().url());
+    const from = url.searchParams.get("from")!;
+    const to = url.searchParams.get("to")!;
+    const intervalMinutes = Number(url.searchParams.get("intervalMinutes"));
+    const step = intervalMinutes * 60_000;
+    const start = Date.parse(from);
+    const count = Math.ceil((Date.parse(to) - start) / step);
+    const indexes = [Math.max(0, count - 8), Math.max(0, count - 7), count - 3, count - 2];
+    const points = mode === "empty" ? [] : indexes.map((index, i) => ({
+      bucketStart: new Date(start + index * step).toISOString(),
+      averageBikes: 2 + i, averageDocks: 10 - i, samples: 2,
+      minBikes: i, maxBikes: 4 + i, minDocks: 8 - i, maxDocks: 12 - i,
+      emptySamples: i === 0 ? 1 : 0, fullSamples: 0,
+    }));
+    return route.fulfill({ json: {
+      stationId: url.pathname.split("/").at(-2), from, to, intervalMinutes,
+      points, expectedBuckets: count, observedBuckets: points.length, totalSamples: points.length * 2,
+    } });
+  });
+}
+
+test("opens station history, shows gaps, changes periods and adapts layout", async ({ page }, testInfo) => {
+  await mockNetwork(page);
+  await mockHistory(page);
+  await page.goto("/");
+  await page.getByRole("button", { name: /Parque Costa Azul/ }).click();
+  const history = page.getByRole("region", { name: "Histórico da estação" });
+  await expect(history).toBeVisible();
+  await expect(history.getByRole("heading")).toContainText("Parque Costa Azul");
+  await expect(history.getByText(/4\/24 intervalos/)).toBeVisible();
+  await expect(history.getByText(/8 amostras coletadas/)).toBeVisible();
+  await expect(history.getByText(/Espaços sem pontos/)).toBeVisible();
+  await expect(history.locator(".recharts-surface").first()).toBeVisible();
+  const box = await history.boundingBox();
+  const map = await page.locator(".map-panel").boundingBox();
+  expect(box && map).toBeTruthy();
+  if (testInfo.project.name === "desktop") expect(box!.x).toBeGreaterThan(map!.x + map!.width - 1);
+  else expect(box!.y).toBeGreaterThan(map!.y + map!.height - 1);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
+  if (process.env.HISTORY_SCREENSHOT_DIR) {
+    await page.screenshot({ path: `${process.env.HISTORY_SCREENSHOT_DIR}/history-${testInfo.project.name}.png`, fullPage: true });
+  }
+  await history.getByText("Ver dados do gráfico em tabela").click();
+  const rows = history.locator("tbody tr");
+  await expect(rows).toHaveCount(24);
+  await expect(rows.first()).toContainText("—");
+  await history.getByRole("button", { name: "7 dias" }).click();
+  await expect(history.getByText(/4\/168 intervalos/)).toBeVisible();
+  await history.getByRole("button", { name: "30 dias" }).click();
+  await expect(history.getByText(/4\/30 intervalos/)).toBeVisible();
+  await expect(history.getByText(/intervalos diários/)).toBeVisible();
+  await page.getByRole("button", { name: /Porto da Barra/ }).click();
+  await expect(history.getByRole("heading")).toContainText("Porto da Barra");
+});
+
+test("handles empty history without drawing fake availability", async ({ page }) => {
+  await mockNetwork(page);
+  await mockHistory(page, "empty");
+  await page.goto("/");
+  await page.getByRole("button", { name: /Porto da Barra/ }).click();
+  await expect(page.getByText(/Ainda não há observações/)).toBeVisible();
+  await expect(page.locator(".history-chart")).toHaveCount(0);
+  await expect(page.getByText(/0\/24 intervalos/)).toBeVisible();
+});
+
+test("history error does not break stations and map", async ({ page }) => {
+  await mockNetwork(page);
+  await mockHistory(page, "error");
+  await page.goto("/");
+  await page.getByRole("button", { name: /Porto da Barra/ }).click();
+  await expect(page.getByText(/Não foi possível carregar o histórico/)).toBeVisible();
+  await expect(page.getByRole("button", { name: "Tentar novamente" })).toBeVisible();
+  await expect(page.locator(".map-host")).toBeVisible();
+  await expect(page.locator(".station-row")).toHaveCount(2);
+});

@@ -13,9 +13,10 @@ public sealed record NetworkSummary(int Stations, int OperationalStations, int B
     int Docks, int Empty, int Full, int StaleStations);
 public sealed record BikeNetworkResponse(IReadOnlyList<StationResponse> Stations, NetworkSummary Summary,
     FeedState Source, bool IsStale, DateTimeOffset GeneratedAt);
-public sealed record StationHistoryPoint(DateTimeOffset BucketStart, double AverageBikes, double AverageDocks, int Samples);
+public sealed record StationHistoryPoint(DateTimeOffset BucketStart, double AverageBikes, double AverageDocks,
+    int Samples, int MinBikes, int MaxBikes, int MinDocks, int MaxDocks, int EmptySamples, int FullSamples);
 public sealed record StationHistoryResponse(string StationId, DateTimeOffset From, DateTimeOffset To,
-    int IntervalMinutes, IReadOnlyList<StationHistoryPoint> Points);
+    int IntervalMinutes, IReadOnlyList<StationHistoryPoint> Points, int ExpectedBuckets, int ObservedBuckets, int TotalSamples);
 
 public interface IBikeFeedProvider : IMobilityFeedProvider<BikeFeed>
 {

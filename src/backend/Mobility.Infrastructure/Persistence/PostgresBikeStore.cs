@@ -169,12 +169,16 @@ public sealed class PostgresBikeStore(MobilityDbContext db) : IBikeStore
         if (!await db.Stations.AsNoTracking().AnyAsync(s => s.Id == id, ct))
             return null;
 
-        // date_bin groups only observed samples into UTC buckets; gaps remain absent.
+        // Only observed samples are grouped; daily bins align to midnight in Bahia (UTC-3).
         return await db.Database.SqlQuery<StationHistoryPoint>($"""
-            SELECT date_bin(make_interval(mins => {intervalMinutes}), "ReportedAt", TIMESTAMPTZ '1970-01-01 00:00:00+00') AS "BucketStart",
+            SELECT date_bin(make_interval(mins => {intervalMinutes}), "ReportedAt", TIMESTAMPTZ '1970-01-01 03:00:00+00') AS "BucketStart",
                    AVG("Bikes")::double precision AS "AverageBikes",
                    AVG("Docks")::double precision AS "AverageDocks",
-                   COUNT(*)::integer AS "Samples"
+                   COUNT(*)::integer AS "Samples",
+                   MIN("Bikes") AS "MinBikes", MAX("Bikes") AS "MaxBikes",
+                   MIN("Docks") AS "MinDocks", MAX("Docks") AS "MaxDocks",
+                   COUNT(*) FILTER (WHERE "Bikes" = 0)::integer AS "EmptySamples",
+                   COUNT(*) FILTER (WHERE "Docks" = 0)::integer AS "FullSamples"
             FROM bike_station_snapshots
             WHERE "StationId" = {id} AND "ReportedAt" >= {from} AND "ReportedAt" < {to}
             GROUP BY 1

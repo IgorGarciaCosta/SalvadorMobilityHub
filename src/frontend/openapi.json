@@ -321,7 +321,13 @@
           "bucketStart",
           "averageBikes",
           "averageDocks",
-          "samples"
+          "samples",
+          "minBikes",
+          "maxBikes",
+          "minDocks",
+          "maxDocks",
+          "emptySamples",
+          "fullSamples"
         ],
         "type": "object",
         "properties": {
@@ -340,6 +346,30 @@
           "samples": {
             "type": "integer",
             "format": "int32"
+          },
+          "minBikes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxBikes": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "minDocks": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "maxDocks": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "emptySamples": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "fullSamples": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },
@@ -349,7 +379,10 @@
           "from",
           "to",
           "intervalMinutes",
-          "points"
+          "points",
+          "expectedBuckets",
+          "observedBuckets",
+          "totalSamples"
         ],
         "type": "object",
         "properties": {
@@ -373,6 +406,18 @@
             "items": {
               "$ref": "#/components/schemas/StationHistoryPoint"
             }
+          },
+          "expectedBuckets": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "observedBuckets": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "totalSamples": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },

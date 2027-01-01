@@ -1,4 +1,4 @@
-import type { Availability, BikeNetwork, Station } from "./types";
+import type { Availability, BikeNetwork, Station, StationHistory, StationHistoryPoint } from "./types";
 
 const availabilityValues = {
   Unknown: true,
@@ -100,4 +100,57 @@ export function parseNetwork(value: unknown): BikeNetwork {
     isStale: boolean(network.isStale),
     generatedAt: date(network.generatedAt),
   };
+}
+
+function parseHistoryPoint(value: unknown): StationHistoryPoint {
+  const item = record(value);
+  const point = {
+    bucketStart: date(item.bucketStart),
+    averageBikes: number(item.averageBikes, 0),
+    averageDocks: number(item.averageDocks, 0),
+    samples: count(item.samples),
+    minBikes: count(item.minBikes),
+    maxBikes: count(item.maxBikes),
+    minDocks: count(item.minDocks),
+    maxDocks: count(item.maxDocks),
+    emptySamples: count(item.emptySamples),
+    fullSamples: count(item.fullSamples),
+  };
+  if (!point.samples || point.emptySamples > point.samples || point.fullSamples > point.samples ||
+    point.minBikes > point.averageBikes || point.averageBikes > point.maxBikes ||
+    point.minDocks > point.averageDocks || point.averageDocks > point.maxDocks)
+    return invalid();
+  return point;
+}
+
+export function parseStationHistory(value: unknown): StationHistory {
+  const data = record(value);
+  if (!Array.isArray(data.points)) return invalid();
+  const result = {
+    stationId: string(data.stationId), from: date(data.from), to: date(data.to),
+    intervalMinutes: count(data.intervalMinutes), expectedBuckets: count(data.expectedBuckets),
+    observedBuckets: count(data.observedBuckets), totalSamples: count(data.totalSamples),
+    points: data.points.map(parseHistoryPoint),
+  };
+  if (![15, 60, 1440].includes(result.intervalMinutes) ||
+    !result.expectedBuckets || result.expectedBuckets > 2048 ||
+    result.observedBuckets !== result.points.length ||
+    result.observedBuckets > result.expectedBuckets ||
+    result.totalSamples !== result.points.reduce((sum, point) => sum + point.samples, 0))
+    return invalid();
+  const start = Date.parse(result.from);
+  const end = Date.parse(result.to);
+  const interval = result.intervalMinutes * 60_000;
+  const origin = 3 * 60 * 60_000;
+  const firstBucket = origin + Math.floor((start - origin) / interval) * interval;
+  if (start >= end || result.expectedBuckets !== Math.ceil((end - firstBucket) / interval))
+    return invalid();
+  const seen = new Set<number>();
+  for (const point of result.points) {
+    const bucket = Date.parse(point.bucketStart);
+    if (seen.has(bucket) || bucket < firstBucket || bucket >= end || (bucket - origin) % interval !== 0)
+      return invalid();
+    seen.add(bucket);
+  }
+  return result;
 }

@@ -55,13 +55,29 @@ public sealed class BikeService(IBikeStore store, TimeProvider clock)
         from = from.ToUniversalTime();
         to = to.ToUniversalTime();
         var points = await store.GetHistoryAsync(id, from, to, intervalMinutes, ct);
-        return points is null ? null : new(id, from, to, intervalMinutes, points);
+        return points is null ? null : new(id, from, to, intervalMinutes, points,
+            ExpectedBucketCount(from, to, intervalMinutes), points.Count, points.Sum(p => p.Samples));
     }
 
     public static bool IsValidHistoryRange(DateTimeOffset from, DateTimeOffset to, int intervalMinutes) =>
         intervalMinutes is 15 or 60 or 1440 && from < to &&
         to - from <= TimeSpan.FromDays(90) &&
-        Math.Ceiling((to - from).TotalMinutes / intervalMinutes) + 1 <= 2048;
+        ExpectedBucketCount(from, to, intervalMinutes) <= 2048;
+
+    private static int ExpectedBucketCount(DateTimeOffset from, DateTimeOffset to, int intervalMinutes)
+    {
+        // Daily buckets start at midnight in Bahia (03:00 UTC). The range is [from, to).
+        var size = TimeSpan.FromMinutes(intervalMinutes).Ticks;
+        var offset = TimeSpan.FromHours(3).Ticks;
+        return checked((int)(FloorDivide(to.UtcTicks - offset - 1, size) -
+            FloorDivide(from.UtcTicks - offset, size) + 1));
+    }
+
+    private static long FloorDivide(long value, long divisor)
+    {
+        var quotient = Math.DivRem(value, divisor, out var remainder);
+        return remainder < 0 ? quotient - 1 : quotient;
+    }
 
     private static bool IsFeedStale(FeedState state, DateTimeOffset now) =>
         state.LastFeedUpdatedAt is null || now - state.LastFeedUpdatedAt.Value > Freshness ||

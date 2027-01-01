@@ -1,3 +1,4 @@
+using System.Text.Json;
 using Mobility.Application.Bikes;
 using Mobility.Domain.Bikes;
 using Xunit;
@@ -88,6 +89,62 @@ public class BikeServiceTests
         Assert.Equal(0, fake.HistoryCalls);
     }
 
+    [Theory]
+    [InlineData(0, 24, 60, 24)]
+    [InlineData(30, 24, 60, 25)]
+    [InlineData(0, 168, 60, 168)]
+    [InlineData(0, 720, 1440, 31)]
+    [InlineData(360, 24, 1440, 1)]
+    public async Task HistoryCoverageCountsUtcAlignedBuckets(int offsetMinutes, int hours,
+        int intervalMinutes, int expectedBuckets)
+    {
+        var from = Now.AddMinutes(offsetMinutes);
+        var fake = new FakeStore([], new(null, null, null, false));
+        var result = await new BikeService(fake, new FakeClock())
+            .GetHistoryAsync("1", from, from.AddHours(hours), intervalMinutes, default);
+        Assert.NotNull(result);
+        Assert.Equal(expectedBuckets, result.ExpectedBuckets);
+        Assert.Equal(0, result.ObservedBuckets);
+        Assert.Equal(0, result.TotalSamples);
+        Assert.Empty(result.Points);
+    }
+
+    [Fact]
+    public async Task HistoryReportsOnlyObservedBucketsAndSerializesCoverage()
+    {
+        var points = new StationHistoryPoint[] {
+            new(Now, 4.0, 6.0, 3, 0, 8, 2, 10, 1, 0),
+            new(Now.AddHours(2), 10, 0, 1, 10, 10, 0, 0, 0, 1)
+        };
+        var fake = new FakeStore([], new(null, null, null, false)) { HistoryPoints = points };
+        var response = await new BikeService(fake, new FakeClock())
+            .GetHistoryAsync("1", Now, Now.AddHours(3), 60, default);
+        Assert.NotNull(response);
+        Assert.Equal(3, response.ExpectedBuckets);
+        Assert.Equal(2, response.ObservedBuckets);
+        Assert.Equal(4, response.TotalSamples);
+        Assert.Equal(points, response.Points);
+
+        var json = JsonSerializer.SerializeToElement(response, JsonSerializerOptions.Web);
+        Assert.Equal(3, json.GetProperty("expectedBuckets").GetInt32());
+        Assert.Equal(2, json.GetProperty("observedBuckets").GetInt32());
+        Assert.Equal(4, json.GetProperty("totalSamples").GetInt32());
+        var first = json.GetProperty("points")[0];
+        Assert.Equal(0, first.GetProperty("minBikes").GetInt32());
+        Assert.Equal(8, first.GetProperty("maxBikes").GetInt32());
+        Assert.Equal(1, first.GetProperty("emptySamples").GetInt32());
+        Assert.Equal(0, first.GetProperty("fullSamples").GetInt32());
+    }
+
+    [Fact]
+    public void HistoryLimitUsesActualBucketAlignment()
+    {
+        var duration = TimeSpan.FromMinutes(2048 * 15);
+        Assert.True(BikeService.IsValidHistoryRange(Now, Now + duration, 15));
+        var unaligned = Now.AddMinutes(1);
+        Assert.False(BikeService.IsValidHistoryRange(unaligned, unaligned + duration, 15));
+    }
+
     private sealed class FakeClock : TimeProvider { public override DateTimeOffset GetUtcNow() => Now; }
     private sealed class FakeStore(IReadOnlyList<StationView> stations, FeedState state) : IBikeStore
     {
@@ -95,6 +152,7 @@ public class BikeServiceTests
         public Task RecordFailureAsync(DateTimeOffset attemptedAt, CancellationToken ct, DateTimeOffset? nextCollectionAt = null) => Task.CompletedTask;
         public int ListCalls { get; private set; }
         public int HistoryCalls { get; private set; }
+        public IReadOnlyList<StationHistoryPoint>? HistoryPoints { get; init; } = [];
         public DateTimeOffset SummaryCutoff { get; private set; }
         public Task<BikeNetworkSnapshot> GetNetworkSnapshotAsync(CancellationToken ct) =>
             Task.FromResult(new BikeNetworkSnapshot(stations, state));
@@ -114,7 +172,7 @@ public class BikeServiceTests
             DateTimeOffset to, int intervalMinutes, CancellationToken ct)
         {
             HistoryCalls++;
-            return Task.FromResult<IReadOnlyList<StationHistoryPoint>?>([]);
+            return Task.FromResult(HistoryPoints);
         }
         public Task<FeedState> GetFeedStateAsync(CancellationToken ct) => Task.FromResult(state);
         public Task<DateTimeOffset?> GetNextCollectionAtAsync(CancellationToken ct) => Task.FromResult<DateTimeOffset?>(null);
