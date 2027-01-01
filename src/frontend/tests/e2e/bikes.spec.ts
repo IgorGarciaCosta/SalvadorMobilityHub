@@ -1,8 +1,6 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 
-test("shows a responsive dashboard, filters stations and opens details", async ({
-  page,
-}) => {
+async function mockNetwork(page: Page) {
   await page.route("**/api/v1/bikes/network", (route) =>
     route.fulfill({
       json: {
@@ -69,6 +67,10 @@ test("shows a responsive dashboard, filters stations and opens details", async (
       ),
     }),
   );
+}
+
+test("shows a responsive dashboard, filters stations and opens details", async ({ page }) => {
+  await mockNetwork(page);
   await page.goto("/");
   await expect(
     page.getByRole("heading", { name: "Explore Salvador de bike." }),
@@ -122,4 +124,43 @@ test("reports API failure rather than fake availability", async ({ page }) => {
     timeout: 15000,
   });
   await expect(page.getByText("Dados ao vivo")).toHaveCount(0);
+});
+
+test("locates the user, sorts by distance, respects rental filters and clears", async ({ page, context }) => {
+  await mockNetwork(page);
+  await context.grantPermissions(["geolocation"]);
+  await context.setGeolocation({ latitude: -13, longitude: -38.53, accuracy: 15 });
+  await page.goto("/");
+  const rows = page.locator(".station-row");
+  await expect(rows.first()).toContainText("Parque Costa Azul");
+  await expect(page.getByText("Mais próxima")).toHaveCount(0);
+  await page.getByRole("button", { name: "Minha localização" }).click();
+  await expect(rows.first()).toContainText("Porto da Barra");
+  await expect(rows.first()).toContainText("0 m");
+  await expect(rows.first()).toContainText("Mais próxima");
+  await expect(page.getByText("Você", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Retirar", exact: true }).click();
+  await expect(rows).toHaveCount(1);
+  await expect(rows.first()).toContainText("Parque Costa Azul");
+  await expect(rows.first()).toContainText("Mais próxima");
+  await page.getByRole("button", { name: "Todas", exact: true }).click();
+  await page.getByRole("button", { name: "Limpar", exact: true }).click();
+  await expect(rows.first()).toContainText("Parque Costa Azul");
+  await expect(page.getByText("Mais próxima")).toHaveCount(0);
+  await expect(page.getByText("Você", { exact: true })).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
+});
+
+test("handles geolocation denied without disrupting the station list", async ({ page }) => {
+  await mockNetwork(page);
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator.geolocation, "getCurrentPosition", {
+      value: (_success: PositionCallback, error: PositionErrorCallback) =>
+        error({ code: 1, message: "Denied" } as GeolocationPositionError),
+    });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Minha localização" }).click();
+  await expect(page.getByText(/Permissão negada/)).toBeVisible();
+  await expect(page.locator(".station-row")).toHaveCount(2);
 });

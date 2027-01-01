@@ -5,6 +5,7 @@ A full-stack urban mobility dashboard for Salvador, Brazil. The first release tr
 ## MVP
 - Live public GBFS data: station coordinates, capacity, available bikes and docks, operation flags and observation times.
 - Search stations by name or address, filter by rental/return availability or critical status, click markers or station rows to inspect details.
+- Optional browser geolocation: center the map on your position, sort stations by straight-line distance, and use rental/return filters to find the nearest suitable station. Location is kept only in browser memory, never sent to the API or stored.
 - Network metrics and source health with a clear stale-data warning instead of simulated availability.
 - Background ingestion with cancellation, timeout, feed TTL, retry backoff, transactional updates and deduplicated historical snapshots.
 - Backend, database and frontend run with Docker Compose. No paid accounts or API keys are needed to run the bicycle MVP.

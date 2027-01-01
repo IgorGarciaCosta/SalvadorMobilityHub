@@ -768,3 +768,53 @@ main {
 .fit-map-button:hover {
   background: #eff7ef;
 }
+
+.location-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+}
+.location-button,
+.location-clear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 700;
+}
+.location-button:hover,
+.location-clear:hover {
+  background: #eef7ef;
+}
+.location-button svg {
+  color: #2276d7;
+}
+.location-status {
+  color: var(--muted);
+  font-size: 11px;
+  flex: 1 1 145px;
+}
+.station-row-info .station-distance,
+.station-detail .station-distance {
+  color: #24659b;
+  font-size: 11px;
+  font-weight: 700;
+}
+.station-detail .station-distance {
+  margin: 0 0 8px;
+}
+@media (max-width: 700px) {
+  .location-button,
+  .location-clear { min-height: 44px; }
+  .location-status:empty { display: none; }
+}
