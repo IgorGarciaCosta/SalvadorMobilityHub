@@ -5,6 +5,7 @@ import {
   Bike,
   CircleAlert,
   Globe2,
+  LocateFixed,
   MapPin,
   ParkingCircle,
   RefreshCw,
@@ -24,6 +25,8 @@ const BikeMap = lazy(() =>
   })),
 );
 import { StationDetail, StationList } from "../features/bikes/StationList";
+import { formatDistance, rankByDistance } from "../features/bikes/proximity";
+import { useGeolocation } from "../features/bikes/useGeolocation";
 
 const emptyStations: never[] = [];
 
@@ -38,12 +41,20 @@ export default function App() {
   const [term, setTerm] = useState("");
   const [filter, setFilter] = useState<StationFilter>("all");
   const [selectedId, setSelectedId] = useState<string>();
+  const geolocation = useGeolocation();
+  const { location } = geolocation;
   const allStations = data?.stations ?? emptyStations;
   const filtered = useMemo(
     () => filterStations(allStations, term, filter),
     [allStations, term, filter],
   );
-  const selected = filtered.find((station) => station.id === selectedId);
+  const ranked = useMemo(
+    () => (location ? rankByDistance(filtered, location) : null),
+    [filtered, location],
+  );
+  const visibleStations = ranked?.stations ?? filtered;
+  const selected = visibleStations.find((station) => station.id === selectedId);
+  const selectedDistance = selected ? ranked?.distances.get(selected.id) : undefined;
   const live = Boolean(data && !data.isStale && !isError);
   const noFreshData =
     !data ||
@@ -190,6 +201,7 @@ export default function App() {
             {selected && (
               <StationDetail
                 station={selected}
+                distance={selectedDistance}
                 onClose={() => setSelectedId(undefined)}
               />
             )}
@@ -199,7 +211,8 @@ export default function App() {
               </p>
             ) : (
               <StationList
-                stations={filtered}
+                stations={visibleStations}
+                distances={ranked?.distances}
                 selectedId={selected?.id}
                 onSelect={setSelectedId}
               />
@@ -213,6 +226,28 @@ export default function App() {
               </div>
               <span>{filtered.length} estações visíveis</span>
             </div>
+            <div className="location-toolbar">
+              <button
+                type="button"
+                className="location-button"
+                disabled={geolocation.status === "loading"}
+                onClick={geolocation.locate}
+              >
+                <LocateFixed size={17} aria-hidden />
+                {geolocation.status === "loading" ? "Localizando..." : "Minha localização"}
+              </button>
+              {(location || geolocation.status === "loading") && (
+                <button type="button" className="location-clear" onClick={geolocation.clear}>
+                  Limpar
+                </button>
+              )}
+              <span className="location-status" role="status">
+                {geolocation.message ||
+                  (location
+                    ? `Estações por proximidade · Precisão ±${formatDistance(location.accuracy)}`
+                    : "")}
+              </span>
+            </div>
             <Suspense
               fallback={
                 <div className="map-frame" role="status">
@@ -221,7 +256,8 @@ export default function App() {
               }
             >
               <BikeMap
-                stations={filtered}
+                stations={visibleStations}
+                location={location}
                 selected={selected}
                 onSelect={(id) => {
                   setSelectedId(id);

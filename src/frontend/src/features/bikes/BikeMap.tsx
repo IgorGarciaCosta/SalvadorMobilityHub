@@ -8,6 +8,7 @@ import type { FeatureCollection, Point } from "geojson";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { colors, stationColor } from "./availability";
 import type { Station } from "./types";
+import type { UserLocation } from "./proximity";
 
 const empty: FeatureCollection<Point> = {
   type: "FeatureCollection",
@@ -51,11 +52,12 @@ function geoJson(stations: Station[]): FeatureCollection<Point> {
 
 interface Props {
   stations: Station[];
+  location: UserLocation | null;
   selected: Station | undefined;
   onSelect: (id: string) => void;
 }
 
-export function BikeMap({ stations, selected, onSelect }: Props) {
+export function BikeMap({ stations, selected, onSelect, location }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const onSelectRef = useRef(onSelect);
@@ -138,6 +140,28 @@ export function BikeMap({ stations, selected, onSelect }: Props) {
       map.on("mouseleave", "station-dot", () => {
         map.getCanvas().style.cursor = "";
       });
+      map.addSource("user-location", { type: "geojson", data: empty });
+      map.addLayer({
+        id: "user-location-halo",
+        type: "circle",
+        source: "user-location",
+        paint: {
+          "circle-radius": 16,
+          "circle-color": "#2276d7",
+          "circle-opacity": 0.2,
+        },
+      });
+      map.addLayer({
+        id: "user-location-dot",
+        type: "circle",
+        source: "user-location",
+        paint: {
+          "circle-radius": 8,
+          "circle-color": "#2276d7",
+          "circle-stroke-width": 3,
+          "circle-stroke-color": "#fff",
+        },
+      });
       setReady(true);
     });
     const observer = new ResizeObserver(() => map.resize());
@@ -155,7 +179,7 @@ export function BikeMap({ stations, selected, onSelect }: Props) {
     if (!ready || !mapRef.current) return;
     const map = mapRef.current;
     (map.getSource("stations") as GeoJSONSource).setData(geoJson(stations));
-    if (!fitted.current && stations.length > 0) {
+    if (!fitted.current && stations.length > 0 && !location) {
       const bounds = new maplibregl.LngLatBounds();
       stations.forEach((station) =>
         bounds.extend([station.longitude, station.latitude]),
@@ -163,7 +187,7 @@ export function BikeMap({ stations, selected, onSelect }: Props) {
       map.fitBounds(bounds, { padding: 48, maxZoom: 13, duration: 0 });
       fitted.current = true;
     }
-  }, [stations, ready]);
+  }, [stations, ready, location]);
 
   useEffect(() => {
     if (!ready || !mapRef.current) return;
@@ -179,6 +203,27 @@ export function BikeMap({ stations, selected, onSelect }: Props) {
         duration: 550,
       });
   }, [selectedId, selectedLatitude, selectedLongitude, ready]);
+
+  useEffect(() => {
+    if (!ready || !mapRef.current) return;
+    const map = mapRef.current;
+    const source = map.getSource("user-location") as GeoJSONSource;
+    if (!location) {
+      source.setData(empty);
+      return;
+    }
+    const coordinates = [location.longitude, location.latitude] as [number, number];
+    source.setData({
+      type: "FeatureCollection",
+      features: [{
+        type: "Feature",
+        geometry: { type: "Point", coordinates },
+        properties: {},
+      }],
+    });
+    fitted.current = true;
+    map.easeTo({ center: coordinates, zoom: Math.max(map.getZoom(), 14), duration: 550 });
+  }, [location, ready]);
 
   function fitStations() {
     if (!mapRef.current || stations.length === 0) return;
@@ -217,6 +262,7 @@ export function BikeMap({ stations, selected, onSelect }: Props) {
         </button>
       )}
       <div className="map-legend" aria-label="Legenda do mapa">
+        {location && <span><i style={{ background: "#2276d7" }} />Você</span>}
         {[
           ["Available", "Disponível"],
           ["Limited", "Poucos"],

@@ -1,20 +1,22 @@
 import { Bike, MapPin, ParkingCircle, X } from "lucide-react";
 import type { Station } from "./types";
+import { formatDistance } from "./proximity";
 import { formatTime, stationColor, stationLabel } from "./availability";
 
 interface ListProps {
   stations: Station[];
   selectedId?: string;
+  distances?: ReadonlyMap<string, number>;
   onSelect: (id: string) => void;
 }
 
-export function StationList({ stations, selectedId, onSelect }: ListProps) {
+export function StationList({ stations, selectedId, distances, onSelect }: ListProps) {
   return (
     <div className="station-list" aria-label="Lista de estações">
       {stations.length === 0 && (
         <p className="empty-list">Nenhuma estação corresponde aos filtros.</p>
       )}
-      {stations.map((station) => (
+      {stations.map((station, index) => (
         <button
           key={station.id}
           className={
@@ -30,6 +32,12 @@ export function StationList({ stations, selectedId, onSelect }: ListProps) {
           <span className="station-row-info">
             <strong>{station.name}</strong>
             <small>{stationLabel(station)}</small>
+            {distances?.has(station.id) && (
+              <small className="station-distance">
+                {formatDistance(distances.get(station.id)!)}
+                {index === 0 ? " · Mais próxima" : ""}
+              </small>
+            )}
           </span>
           <span className="station-counts">
             <span title="Bicicletas">
@@ -49,9 +57,11 @@ export function StationList({ stations, selectedId, onSelect }: ListProps) {
 
 export function StationDetail({
   station,
+  distance,
   onClose,
 }: {
   station: Station;
+  distance?: number;
   onClose: () => void;
 }) {
   return (
@@ -71,6 +81,9 @@ export function StationDetail({
         <MapPin size={16} aria-hidden />
         {station.address || "Salvador, BA"}
       </p>
+      {distance !== undefined && (
+        <p className="station-distance">{formatDistance(distance)} em linha reta</p>
+      )}
       <div className="status-label">
         <i style={{ background: stationColor(station) }} />
         {stationLabel(station)}
