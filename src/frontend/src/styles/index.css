@@ -320,3 +320,103 @@ main {
   * { scroll-behavior: auto !important; }
   .spinning { animation: none; }
 }
+
+/* Map-first decluttering: the data panel is contextual, not a second dashboard. */
+.topbar { min-height: 56px; grid-template-columns: minmax(180px, 1fr) minmax(220px, 500px) minmax(180px, 1fr); gap: 12px; padding-block: 7px; }
+.header-search { grid-column: 2; }
+main { height: auto; display: flex; flex-direction: column; padding: 5px 12px 6px; gap: 6px; }
+.network-status { border: 0; background: transparent; padding: 3px 2px; border-radius: 0; }
+.source-meta { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; }
+.source-heading { gap: 6px; }
+.source-heading strong { font-size: 12px; font-weight: 750; }
+.source-time { margin: 0; font-size: 11px; }
+.network-notice { font-size: 11px; color: var(--alert); }
+.workspace { min-height: 370px; height: max(370px, calc(100dvh - 115px)); grid-template-columns: minmax(0, 1fr) minmax(300px, 340px); grid-template-rows: minmax(0, 1fr); gap: 8px; }
+.map-toolbar { padding: 6px 9px; }
+.map-filter-row .filters button { border-radius: 999px; min-height: 31px; }
+.panel-tabs { grid-template-columns: repeat(3, minmax(0, 1fr)); padding-inline: 5px; }
+.panel-tabs button { font-size: 12px; gap: 4px; min-width: 0; padding-inline: 3px; }
+.panel-tabs button svg { flex-shrink: 0; }
+.panel-top { padding: 10px 12px 8px; }
+.panel-heading h2 { font-size: 14px; }
+.station-row { position: relative; min-height: 54px; padding: 9px 12px; gap: 8px; }
+.station-row-info { gap: 2px; }
+.station-row-info strong { font-size: 13px; }
+.station-row-info .station-stale { font-size: 10px; color: #64756e; }
+.station-counts { gap: 6px; font-size: 12px; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.map-tools { position: absolute; top: 9px; left: 9px; display: grid; gap: 7px; z-index: 2; }
+.map-tools .map-tool {
+  position: static; width: 44px; height: 44px; min-height: 44px; padding: 0; display: grid; place-items: center;
+  border: 1px solid #cbd5cc; border-radius: 50%; background: var(--surface); color: var(--ink);
+  box-shadow: 0 2px 5px #17383116;
+}
+.map-tools .map-tool:first-child { color: #245683; }
+.map-tools .map-tool:hover { background: #edf1e9; }
+.map-panel .maplibregl-ctrl-group { border-radius: 22px; overflow: hidden; }
+.map-panel .maplibregl-ctrl-group button { width: 44px; height: 44px; border-radius: 0; }
+.cluster-marker {
+  width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%;
+  border: 2px solid #fffefa; background: #205b4c; color: white; font-weight: 800;
+  font-variant-numeric: tabular-nums; font-size: 14px; box-shadow: 0 1px 4px #102e2b30;
+}
+.cluster-marker:hover { background: #102e2b; }
+.map-legend { display: grid; gap: 4px; border: 0; background: transparent; padding: 0; bottom: 31px; left: 9px; }
+.legend-controls { display: flex; align-items: center; gap: 6px; }
+.legend-toggle, .location-key {
+  display: inline-flex; align-items: center; gap: 5px; background: #fffefa; border: 1px solid #cbd5cc;
+  border-radius: 999px; min-height: 35px; padding: 7px 11px; color: var(--ink); font-size: 12px; font-weight: 650;
+}
+.legend-items { background: #fffefa; border: 1px solid #cbd5cc; border-radius: 8px; display: grid; gap: 7px; padding: 10px; }
+.legend-items span { font-size: 11px; }
+.history-panel { padding: 11px 12px; }
+.history-header { gap: 8px; }
+.history-header h2 { font-size: 18px; }
+.history-sampling { font-size: 11px; color: var(--muted); line-height: 1.4; margin: 7px 0 5px; }
+.history-chart { height: 260px; }
+.history-method.history-summary { margin-top: 8px; }
+.statistics-panel { padding: 13px 12px; min-width: 0; }
+.statistics-heading h2 { font-family: "Manrope Variable", Arial, sans-serif; font-size: 18px; margin: 0; font-weight: 800; letter-spacing: -.45px; }
+.statistics-heading p { margin: 4px 0 12px; font-size: 12px; color: var(--muted); }
+.stats-metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border: 1px solid var(--line); border-radius: 9px; }
+.stats-metrics .network-kpi { border: 0; padding: 11px 10px; }
+.stats-metrics .network-kpi:nth-child(odd) { border-right: 1px solid var(--line); }
+.stats-metrics .network-kpi:nth-child(-n+2) { border-bottom: 1px solid var(--line); }
+.stats-metrics .kpi-value strong { font-size: 25px; }
+.stats-metrics .network-kpi small { font-size: 12px; }
+.stats-breakdown { margin: 20px 0 15px; }
+.stats-breakdown h3 { margin: 0 0 9px; font-size: 14px; font-weight: 750; }
+.stats-bar { display: flex; height: 12px; overflow: hidden; border-radius: 999px; gap: 2px; }
+.stats-breakdown ul { margin: 12px 0; padding: 0; list-style: none; }
+.stats-breakdown li { display: flex; align-items: center; gap: 7px; font-size: 12px; padding: 7px 0; border-bottom: 1px solid #e9ece4; }
+.stats-breakdown li i { display: inline-block; width: 9px; height: 9px; border-radius: 50%; }
+.stats-breakdown li strong { margin-left: auto; font-variant-numeric: tabular-nums; }
+.stats-note { font-size: 11px; color: var(--muted); line-height: 1.5; }
+@media (max-width: 1080px) and (min-width: 769px) {
+  .workspace { grid-template-columns: minmax(0, 1fr) minmax(285px, 310px); }
+  .topbar { grid-template-columns: minmax(180px, 1fr) minmax(220px, 440px) minmax(80px, 1fr); }
+}
+@media (max-width: 768px) {
+  .topbar { min-height: 0; padding: 6px 10px; grid-template-columns: 1fr; gap: 5px; }
+  .header-search { grid-column: 1; grid-row: 2; }
+  main { height: auto; display: flex; padding: 5px 7px; gap: 6px; }
+  .source-meta { display: grid; gap: 3px; }
+  .network-status { padding: 2px 3px; }
+  .source-heading strong, .source-time, .live-badge { font-size: 11px; }
+  .workspace { min-height: 0; height: auto; gap: 6px; }
+  .map-panel { height: max(355px, calc(100dvh - 228px)); }
+  .map-toolbar { padding: 5px 7px; }
+  .map-filter-row .filters button { min-height: 44px; }
+  .map-tools { top: 7px; left: 7px; }
+  .legend-toggle, .location-key { min-height: 44px; }
+  .map-legend { left: 7px; bottom: 32px; padding: 0; }
+  .panel-tabs button { font-size: 12px; min-height: 44px; }
+  .panel-tabs button svg { width: 14px; height: 14px; }
+  .station-row { min-height: 56px; }
+  .history-chart { height: 235px; }
+  .stats-metrics .network-kpi small { font-size: 11px; }
+}
+@media (max-width: 350px) {
+  .panel-tabs button svg { display: none; }
+  .source-heading { flex-wrap: wrap; }
+}
