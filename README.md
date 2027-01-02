@@ -8,6 +8,7 @@ A full-stack urban mobility dashboard for Salvador, Brazil. The first release tr
 - Optional browser geolocation: center the map on your position, sort stations by straight-line distance, and use rental/return filters to find the nearest suitable station. Location is kept only in browser memory, never sent to the API or stored.
 - Station history: select any station to inspect interactive bike and dock charts for 24 hours, 7 days or 30 days. Missing samples appear as gaps; observed averages, extrema, empty/full samples and coverage describe the collected evidence, not rides or demand.
 - Network metrics and source health distinguish recent, periodic, delayed and failed collection. Rental/return filters show last-known qualifying observations with their timestamps and stale status, never guaranteed real-time availability.
+- Optional live traffic-flow layer for Salvador: toggle the traffic icon to see TomTom road segments colored by speed relative to normal free-flow conditions. It refreshes every three minutes while visible; no traffic observations are stored.
 - Background ingestion with cancellation, timeout, feed TTL, retry backoff, transactional updates and deduplicated historical snapshots.
 - Backend, database and frontend run with Docker Compose. No paid accounts or API keys are needed to run the bicycle MVP.
 
@@ -84,6 +85,7 @@ Open http://localhost:5173. Vite proxies /api to port 5080. OpenAPI is available
 - `GET /api/v1/bikes/stations/{id}`: individual station.
 - `GET /api/v1/bikes/summary`: aggregate metrics.
 - `GET /api/v1/bikes/stations/{id}/history?from=2027-01-01T00:00:00Z&to=2027-01-02T00:00:00Z&intervalMinutes=60`: observed average/minimum/maximum bikes and docks, empty/full observation counts, sample totals and bucket coverage. Supports 15/60/1440-minute buckets, at most 90 days and 2,048 buckets. Daily buckets start at midnight in Salvador (03:00 UTC); missing buckets are omitted, and the chart inserts visual gaps. Coverage is the fraction of requested buckets containing observations, not station uptime.
+- `GET /api/v1/traffic/tiles/{z}/{x}/{y}`: optional PNG flow tile, restricted to Salvador and zoom levels 10–16. Set the server-only `TomTom__ApiKey` environment variable (or `TOMTOM_API_KEY` for local Compose). Each environment needs its own key. The API returns 503 when not configured and 429 at its request limit; no raw upstream errors or secrets are returned.
 - `GET /health/live` and `GET /health/ready`.
 
 ### Database and testing
@@ -124,9 +126,10 @@ See [Deployment](docs/deployment.md) for isolated development and production ser
 
 ## Data sources and limitations
 - [Bike Salvador GBFS 3.0 discovery](https://salvador.publicbikesystem.net/customer/gbfs/v3.0/gbfs.json), [Mobility Database metadata and CC BY 4.0 license](https://mobilitydatabase.org/feeds/gbfs/gbfs-bike_salvador). The feed describes stations, not GPS trajectories of individual bikes.
+- [TomTom Orbis Traffic Flow](https://docs.tomtom.com/traffic-api/documentation/tomtom-orbis-maps/v2/traffic-flow/raster-flow-tiles): on-demand road speed relative to free flow; data is provider-reported and not collected into our database. © TomTom and © OpenStreetMap contributors; see [product attribution](https://www.tomtom.com/legal/en_gb/product-attributions/) and [copyright notice](https://docs.tomtom.com/tomtom-orbis-maps/documentation/copyright).
 - [OpenStreetMap contributors](https://www.openstreetmap.org/copyright), see [tile usage policy](https://operations.osmfoundation.org/policies/tiles/).
 - Data shown may be delayed by the source, collection frequency and network conditions. No affiliation with Bike Itaú or the city is implied.
 - No rider identities or private location information are collected.
 
 ## Next steps
-Real-time push updates, forecasting and bike redistribution simulation; optional traffic integration after checking provider terms; historical public transit analytics using SUNT. These are planned, not implemented in the MVP.
+Real-time push updates, forecasting and bike redistribution simulation; historical public transit analytics using SUNT. These are planned, not implemented in the MVP.

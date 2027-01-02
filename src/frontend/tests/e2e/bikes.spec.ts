@@ -430,3 +430,38 @@ test("a full network list cannot expand the desktop map beyond the viewport", as
   await page.locator(".station-row").first().click();
   expect(await page.evaluate(() => document.documentElement.scrollHeight <= document.querySelector(".app-shell")!.getBoundingClientRect().height + 2)).toBeTruthy();
 });
+test("traffic is opt-in and requests only our proxy tiles", async ({ page }) => {
+  await mockNetwork(page);
+  let requests = 0;
+  await page.route("**/api/v1/traffic/tiles/**", route => {
+    requests++;
+    expect(route.request().url()).not.toContain("key=");
+    return route.fulfill({ contentType: "image/png", body: Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAQAAAAEACAYAAABccqhmAAAAAXNSR0IArs4c6QAAAARnQU1BAACxjwv8YQUAAAAJcEhZcwAADsMAAA7DAcdvqGQAAAMfSURBVHhe7dQxEQAgEMCw9y+UY8IC7FhohiwV0FlnX6Bp/gB0GACEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEGQCEPQpyN/Z2fRQjAAAAAElFTkSuQmCC", "base64",
+    ) });
+  });
+  await page.goto("/");
+  const toggle = page.getByRole("button", { name: "Trânsito", exact: true });
+  await expect(toggle).toBeVisible();
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  expect(requests).toBe(0);
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => requests).toBeGreaterThan(0);
+  await expect(page.getByLabel("Legenda de trânsito")).toBeVisible();
+  await expect(page.getByText("Trânsito em tempo real")).toBeVisible();
+  await toggle.click();
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await expect(page.getByLabel("Legenda de trânsito")).toHaveCount(0);
+});
+
+test("reports traffic provider errors without hiding the bike map", async ({ page }) => {
+  await mockNetwork(page);
+  await page.route("**/api/v1/traffic/tiles/**", route => route.fulfill({ status: 503 }));
+  await page.goto("/");
+  await page.getByRole("button", { name: "Trânsito", exact: true }).click();
+  await expect(page.getByText("Trânsito temporariamente indisponível")).toBeVisible({ timeout: 15000 });
+  await expect(page.locator(".map-host")).toBeVisible();
+  await page.getByRole("button", { name: "Trânsito", exact: true }).click();
+  await expect(page.getByLabel("Legenda de trânsito")).toHaveCount(0);
+});

@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronUp, LocateFixed, Maximize, RefreshCw } from "lucide-react";
+import { ChevronDown, ChevronUp, LocateFixed, Maximize, RefreshCw, TrafficCone } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import maplibregl, {
   type GeoJSONSource,
@@ -11,6 +11,8 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import { colors, stationColor } from "./availability";
 import type { Station } from "./types";
 import type { UserLocation } from "./proximity";
+import { attachTrafficLayer, type TrafficStatus } from "../traffic/trafficLayer";
+import { TrafficLegend } from "../traffic/TrafficLegend";
 
 const empty: FeatureCollection<Point> = {
   type: "FeatureCollection",
@@ -70,6 +72,9 @@ export function BikeMap({ stations, selected, onSelect, location, onLocate, loca
   const [ready, setReady] = useState(false);
   const [mapError, setMapError] = useState(false);
   const [legendExpanded, setLegendExpanded] = useState(false);
+  const [trafficEnabled, setTrafficEnabled] = useState(false);
+  const [trafficStatus, setTrafficStatus] = useState<TrafficStatus>("loading");
+  const trafficCleanup = useRef<(() => void) | null>(null);
   const fitted = useRef(false);
   const selectedId = selected?.id,
     selectedLongitude = selected?.longitude,
@@ -210,6 +215,8 @@ export function BikeMap({ stations, selected, onSelect, location, onLocate, loca
     const observer = new ResizeObserver(() => map.resize());
     observer.observe(host.current);
     return () => {
+      trafficCleanup.current?.();
+      trafficCleanup.current = null;
       observer.disconnect();
       map.off("render", updateClusters);
       clusterMarkers.forEach(marker => marker.remove());
@@ -270,6 +277,15 @@ export function BikeMap({ stations, selected, onSelect, location, onLocate, loca
     map.easeTo({ center: coordinates, zoom: Math.max(map.getZoom(), 14), duration: 550 });
   }, [location, ready]);
 
+  useEffect(() => {
+    if (!ready || !trafficEnabled || !mapRef.current) return;
+    trafficCleanup.current = attachTrafficLayer(mapRef.current, setTrafficStatus);
+    return () => {
+      trafficCleanup.current?.();
+      trafficCleanup.current = null;
+    };
+  }, [ready, trafficEnabled]);
+
   function fitStations() {
     if (!mapRef.current || stations.length === 0) return;
     const bounds = new maplibregl.LngLatBounds();
@@ -313,7 +329,14 @@ export function BikeMap({ stations, selected, onSelect, location, onLocate, loca
             <Maximize size={19} aria-hidden />
           </button>
         )}
+        {ready && (
+          <button type="button" className="map-tool traffic-toggle" title="Trânsito" aria-label="Trânsito"
+            aria-pressed={trafficEnabled} onClick={() => { setTrafficStatus("loading"); setTrafficEnabled(value => !value); }}>
+            <TrafficCone size={19} aria-hidden />
+          </button>
+        )}
       </div>
+      {trafficEnabled && <TrafficLegend status={trafficStatus} />}
       <div className="map-legend">
         {legendExpanded && (
           <div className="legend-items" id="map-legend-items" aria-label="Legenda do mapa">

@@ -41,6 +41,22 @@ builder.Services.AddHttpClient<IBikeFeedProvider, GbfsClient>((services, http) =
     http.Timeout = TimeSpan.FromSeconds(20);
     http.DefaultRequestHeaders.UserAgent.ParseAdd("SalvadorMobilityHub/0.1 (+https://github.com/IgorGarciaCosta/SalvadorMobilityHub)");
 });
+var trafficDailyLimit = builder.Configuration.GetValue("TomTom:DailyTileLimit", 2500);
+if (trafficDailyLimit is < 1 or > 5000)
+    throw new InvalidOperationException("TomTom:DailyTileLimit must be between 1 and 5000.");
+builder.Services.AddSingleton(services => new TrafficTileBudget(
+    services.GetRequiredService<TimeProvider>(), trafficDailyLimit));
+builder.Services.AddHttpClient<TomTomTrafficClient>(http =>
+{
+    http.BaseAddress = new Uri("https://api.tomtom.com/");
+    http.Timeout = TimeSpan.FromSeconds(12);
+    http.MaxResponseContentBufferSize = TomTomTrafficClient.MaxImageBytes;
+}).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+{
+    AllowAutoRedirect = false,
+    MaxConnectionsPerServer = 8
+}).RedactLoggedHeaders(new[] { "TomTom-Api-Key" });
+
 builder.Services.AddSingleton<BikeIngestionService>();
 if (!collectOnce && !migrateOnly && builder.Configuration.GetValue("Gbfs:BackgroundEnabled", true))
     builder.Services.AddHostedService<BikeIngestionWorker>();
@@ -54,6 +70,9 @@ builder.Services.AddRateLimiter(options =>
     options.AddPolicy("read-api", context => RateLimitPartition.GetFixedWindowLimiter(
         context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
         _ => new FixedWindowRateLimiterOptions { PermitLimit = 120, Window = TimeSpan.FromMinutes(1) }));
+    options.AddPolicy("traffic-tiles", context => RateLimitPartition.GetFixedWindowLimiter(
+        context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        _ => new FixedWindowRateLimiterOptions { PermitLimit = 90, Window = TimeSpan.FromMinutes(1) }));
 });
 builder.Services.AddOutputCache(options =>
     options.AddPolicy("bike-read", policy => policy.Expire(TimeSpan.FromSeconds(10))));
@@ -122,5 +141,19 @@ bikes.MapGet("/stations/{id}/history", async Task<Results<Ok<StationHistoryRespo
     var history = await service.GetHistoryAsync(id, from.ToUniversalTime(), to.ToUniversalTime(), intervalMinutes, ct);
     return history is null ? TypedResults.NotFound() : TypedResults.Ok(history);
 }).CacheOutput("bike-read");
+
+var traffic = app.MapGroup("/api/v1/traffic").WithTags("Traffic");
+traffic.MapGet("/tiles/{z:int}/{x:int}/{y:int}", async (
+    int z, int x, int y, TomTomTrafficClient client, HttpContext context, CancellationToken ct) =>
+{
+    var result = await client.FetchAsync(new TrafficTile(z, x, y), ct);
+    context.Response.Headers.CacheControl = "no-store";
+    if (result.Image is null) return Results.StatusCode(result.StatusCode);
+    if (result.CacheSeconds > 0)
+        context.Response.Headers.CacheControl = $"private, max-age={result.CacheSeconds}";
+    return Results.File(result.Image, "image/png");
+}).RequireRateLimiting("traffic-tiles")
+    .Produces(200, contentType: "image/png")
+    .Produces(400).Produces(429).Produces(502).Produces(503);
 
 await app.RunAsync();
