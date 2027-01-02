@@ -424,3 +424,20 @@ main { height: auto; display: flex; flex-direction: column; padding: 5px 12px 6p
   .panel-tabs button svg { display: none; }
   .source-heading { flex-wrap: wrap; }
 }
+
+/* Keep the chart controls together and place technical details behind one disclosure. */
+.history-controls { flex-wrap: nowrap; justify-content: space-between; gap: 6px; }
+.history-controls .filters { flex-wrap: nowrap; }
+.history-controls .filters button { border-radius: 999px; white-space: nowrap; }
+.history-controls .history-refresh { display: grid; place-items: center; flex-shrink: 0; border-radius: 50%; width: 32px; min-height: 32px; padding: 0; }
+.history-sampling { margin: 8px 0 2px; }
+.history-note { margin: 3px 0 8px; }
+.history-details-title { margin: 12px 0 6px; font-size: 12px; font-weight: 700; }
+.history-summary .history-table { margin-top: 0; }
+@media (max-width: 768px) {
+  .history-controls .history-refresh { width: 44px; min-height: 44px; }
+  .history-controls .filters button { padding-inline: 10px; }
+}
+@media (max-width: 350px) {
+  .history-controls .filters button { padding-inline: 7px; }
+}

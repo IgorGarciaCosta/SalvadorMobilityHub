@@ -216,7 +216,7 @@ async function mockHistory(page: Page, mode: "data" | "empty" | "error" = "data"
     const step = intervalMinutes * 60_000;
     const start = Date.parse(from);
     const count = Math.ceil((Date.parse(to) - start) / step);
-    const indexes = [Math.max(0, count - 8), Math.max(0, count - 7), count - 3, count - 2];
+    const indexes = [Math.max(0, count - 8), Math.max(0, count - 7), count - 3, count - 1];
     const points = mode === "empty" ? [] : indexes.map((index, i) => ({
       bucketStart: new Date(start + index * step).toISOString(),
       averageBikes: 2 + i, averageDocks: 10 - i, samples: 2,
@@ -240,9 +240,9 @@ test("opens station history, shows gaps, changes periods and adapts layout", asy
   const history = page.getByRole("region", { name: "Histórico da estação" });
   await expect(history).toBeVisible();
   await expect(history.getByRole("heading")).toContainText("Parque Costa Azul");
-  await expect(history.locator(".history-sampling")).toContainText("4/24 intervalos");
-  await expect(history.locator(".history-sampling")).toContainText("8 amostras");
-  await expect(history.getByText(/Espaços sem pontos/)).toBeVisible();
+  await expect(history.locator(".history-sampling")).toContainText("4/24 h com dados");
+  await expect(history.locator(".history-sampling")).toContainText("Média por hora");
+  await expect(history.getByText(/Lacunas = sem coleta/)).toBeVisible();
   await expect(history.locator(".recharts-surface").first()).toBeVisible();
   const box = await history.boundingBox();
   const map = await page.locator(".map-panel").boundingBox();
@@ -253,17 +253,19 @@ test("opens station history, shows gaps, changes periods and adapts layout", asy
   if (process.env.DESIGN_SCREENSHOT_DIR) {
     await page.screenshot({ path: `${process.env.DESIGN_SCREENSHOT_DIR}/history-${testInfo.project.name}.png`, fullPage: true });
   }
-  await history.getByText("Ver dados do gráfico em tabela").focus();
-  await history.getByText("Ver dados do gráfico em tabela").press("Enter");
+  await history.getByText("Detalhes do histórico").focus();
+  await history.getByText("Detalhes do histórico").press("Enter");
+  await expect(history.getByText(/8 amostras coletadas/)).toBeVisible();
+  await expect(history.locator(".recharts-bar-rectangle .recharts-rectangle")).toHaveCount(8);
   const rows = history.locator("tbody tr");
   await expect(rows).toHaveCount(24);
   await expect(rows.first()).toContainText("—");
   await history.getByRole("button", { name: "7 dias" }).focus();
   await history.getByRole("button", { name: "7 dias" }).press("Enter");
-  await expect(history.locator(".history-sampling")).toContainText("4/168 intervalos");
+  await expect(history.locator(".history-sampling")).toContainText("4/168 h com dados");
   await history.getByRole("button", { name: "30 dias" }).click();
-  await expect(history.locator(".history-sampling")).toContainText("4/30 intervalos");
-  await expect(history.getByText(/intervalos diários/)).toBeVisible();
+  await expect(history.locator(".history-sampling")).toContainText("4/30 dias com dados");
+  await expect(history.locator(".history-sampling")).toContainText("Média por dia");
   await page.getByRole("tab", { name: /Estações/ }).click();
   await page.getByRole("button", { name: /Porto da Barra/ }).click();
   await page.getByRole("tab", { name: "Histórico" }).click();
@@ -279,7 +281,7 @@ test("handles empty history without drawing fake availability", async ({ page })
   await page.getByRole("tab", { name: "Histórico" }).click();
   await expect(page.getByText(/Ainda não há observações/)).toBeVisible();
   await expect(page.locator(".history-chart")).toHaveCount(0);
-  await expect(page.locator(".history-sampling")).toContainText("0/24 intervalos");
+  await expect(page.locator(".history-sampling")).toContainText("0/24 h com dados");
 });
 
 test("history error does not break stations and map", async ({ page }) => {
@@ -321,7 +323,7 @@ test("selects a rendered map marker and preserves history across tabs", async ({
   const history = page.getByRole("region", { name: "Histórico da estação" });
   await expect(history.getByRole("heading")).toContainText("Parque Costa Azul");
   await history.getByRole("button", { name: "7 dias" }).click();
-  await expect(history.locator(".history-sampling")).toContainText("4/168 intervalos");
+  await expect(history.locator(".history-sampling")).toContainText("4/168 h com dados");
   await page.getByRole("tab", { name: "Histórico" }).press("Home");
   await expect(page.getByRole("article", { name: "Detalhes da estação" })).toBeVisible();
   await page.getByRole("button", { name: "Ver histórico" }).click();
