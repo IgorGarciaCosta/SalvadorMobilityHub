@@ -6,7 +6,7 @@
   },
   "servers": [
     {
-      "url": "http://127.0.0.1:50791/"
+      "url": "http://127.0.0.1:5083/"
     }
   ],
   "paths": {
@@ -191,6 +191,59 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "/api/v1/traffic/tiles/{z}/{x}/{y}": {
+      "get": {
+        "tags": [
+          "Traffic"
+        ],
+        "parameters": [
+          {
+            "name": "z",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "x",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          },
+          {
+            "name": "y",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "format": "int32"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK"
+          },
+          "400": {
+            "description": "Bad Request"
+          },
+          "429": {
+            "description": "Too Many Requests"
+          },
+          "502": {
+            "description": "Bad Gateway"
+          },
+          "503": {
+            "description": "Service Unavailable"
           }
         }
       }
@@ -519,6 +572,9 @@
     },
     {
       "name": "Bike Salvador"
+    },
+    {
+      "name": "Traffic"
     }
   ]
 }

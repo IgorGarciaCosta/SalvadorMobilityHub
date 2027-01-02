@@ -34,6 +34,7 @@ services:
       ASPNETCORE_HTTP_PORTS: 8080
       ConnectionStrings__Mobility: "Host=db;Database=mobility;Username=mobility;Password=${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}"
       Gbfs__BackgroundEnabled: "true"
+      TomTom__ApiKey: ${TOMTOM_API_KEY:-}
     ports:
       - "127.0.0.1:5080:8080"
     depends_on:

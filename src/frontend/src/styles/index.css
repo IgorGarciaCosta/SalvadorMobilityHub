@@ -354,6 +354,18 @@ main { height: auto; display: flex; flex-direction: column; padding: 5px 12px 6p
 }
 .map-tools .map-tool:first-child { color: #245683; }
 .map-tools .map-tool:hover { background: #edf1e9; }
+.map-tools .traffic-toggle[aria-pressed="true"] { background: #21594d; color: white; border-color: #21594d; }
+.traffic-legend {
+  position: absolute; top: 9px; left: 62px; z-index: 2; display: grid; gap: 5px;
+  max-width: calc(100% - 120px); padding: 9px 11px; border: 1px solid #cbd5cc;
+  border-radius: 9px; background: #fffefa; color: var(--ink); font-size: 12px;
+  box-shadow: 0 2px 5px #17383116;
+}
+.traffic-legend > span { font-weight: 650; }
+.traffic-legend small { font-size: 10px; color: var(--muted); }
+.traffic-scale { display: flex; flex-wrap: wrap; gap: 6px 10px; }
+.traffic-scale span { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; font-size: 10px; }
+.traffic-scale i { width: 12px; height: 5px; border-radius: 3px; }
 .map-panel .maplibregl-ctrl-group { border-radius: 22px; overflow: hidden; }
 .map-panel .maplibregl-ctrl-group button { width: 44px; height: 44px; border-radius: 0; }
 .cluster-marker {
