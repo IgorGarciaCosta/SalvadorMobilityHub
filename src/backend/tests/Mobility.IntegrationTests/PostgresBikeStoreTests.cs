@@ -105,6 +105,16 @@ public class PostgresBikeStoreTests
         Assert.Equal(1, first.FullSamples);
         Assert.Equal(day.AddDays(2), daily[1].BucketStart);
 
+        var heatmap = Assert.Single(await store.GetHeatmapHistoryAsync(day, day.AddHours(1), default));
+        Assert.Equal(id, heatmap.StationId);
+        Assert.Equal(-38.449, heatmap.Longitude);
+        Assert.Equal(-12.995, heatmap.Latitude);
+        Assert.Equal(5d, heatmap.AverageBikes);
+        Assert.Equal(5d, heatmap.AverageDocks);
+        Assert.Equal(3, heatmap.BikeSamples);
+        Assert.Equal(3, heatmap.DockSamples);
+        Assert.Empty(await store.GetHeatmapHistoryAsync(day.AddHours(1), day.AddHours(2), default));
+
         var partial = await store.GetHistoryAsync(id, day.AddMinutes(2), day.AddMinutes(3), 60, default);
         var point = Assert.Single(partial!);
         Assert.Equal(day, point.BucketStart);

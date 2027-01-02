@@ -18,6 +18,11 @@ public sealed record StationHistoryPoint(DateTimeOffset BucketStart, double Aver
 public sealed record StationHistoryResponse(string StationId, DateTimeOffset From, DateTimeOffset To,
     int IntervalMinutes, IReadOnlyList<StationHistoryPoint> Points, int ExpectedBuckets, int ObservedBuckets, int TotalSamples);
 
+public sealed record HeatmapPoint(string StationId, double Latitude, double Longitude,
+    double? AverageBikes, double? AverageDocks, int BikeSamples, int DockSamples);
+public sealed record HeatmapHistoryResponse(DateTimeOffset From, DateTimeOffset To,
+    IReadOnlyList<HeatmapPoint> Stations);
+
 public interface IBikeFeedProvider : IMobilityFeedProvider<BikeFeed>
 {
 }
@@ -32,6 +37,7 @@ public interface IBikeStore
     Task<NetworkSummary> GetSummaryAsync(DateTimeOffset cutoff, bool feedStale, CancellationToken cancellationToken);
     Task<IReadOnlyList<StationHistoryPoint>?> GetHistoryAsync(string id, DateTimeOffset from,
         DateTimeOffset to, int intervalMinutes, CancellationToken cancellationToken);
+    Task<IReadOnlyList<HeatmapPoint>> GetHeatmapHistoryAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken cancellationToken);
     Task<FeedState> GetFeedStateAsync(CancellationToken cancellationToken);
     Task<DateTimeOffset?> GetNextCollectionAtAsync(CancellationToken cancellationToken);
 }

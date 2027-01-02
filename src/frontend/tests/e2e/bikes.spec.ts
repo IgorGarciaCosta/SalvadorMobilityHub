@@ -465,3 +465,38 @@ test("reports traffic provider errors without hiding the bike map", async ({ pag
   await page.getByRole("button", { name: "Trânsito", exact: true }).click();
   await expect(page.getByLabel("Legenda de trânsito")).toHaveCount(0);
 });
+
+test("availability heatmap is opt-in and supports current and historical modes", async ({ page }) => {
+  await mockNetwork(page);
+  let historyRequests = 0;
+  await page.route("**/api/v1/bikes/heatmap/history?*", route => {
+    historyRequests++;
+    const hour = new URL(route.request().url()).searchParams.get("hour")!;
+    return route.fulfill({ json: { from: hour, to: new Date(Date.parse(hour) + 3600000).toISOString(),
+      stations: historyRequests === 1 ? [{ stationId: "1", latitude: -12.99, longitude: -38.44,
+        averageBikes: 3.5, averageDocks: 7.5, bikeSamples: 2, dockSamples: 2 }] : [] } });
+  });
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
+  await page.goto("/");
+  const toggle = page.getByRole("button", { name: "Mapa de calor", exact: true });
+  await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  await toggle.click();
+  const controls = page.getByRole("region", { name: "Mapa de calor da disponibilidade" });
+  await expect(controls).toBeVisible();
+  await expect(controls.getByRole("status")).toContainText("2 estações");
+  expect(historyRequests).toBe(0);
+  await controls.getByRole("button", { name: "Vagas", exact: true }).click();
+  await expect(controls.getByRole("button", { name: "Vagas", exact: true })).toHaveAttribute("aria-pressed", "true");
+  const hour = controls.getByRole("combobox");
+  await hour.selectOption({ index: 1 });
+  await expect(controls.getByRole("status")).toContainText("1 estação");
+  await hour.selectOption({ index: 2 });
+  await expect(controls.getByRole("status")).toContainText("Sem leituras válidas");
+  await hour.selectOption("now");
+  await expect(controls.getByRole("status")).toContainText("Disponibilidade atual");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
+  await toggle.click();
+  await expect(controls).toHaveCount(0);
+  expect(errors).toEqual([]);
+});

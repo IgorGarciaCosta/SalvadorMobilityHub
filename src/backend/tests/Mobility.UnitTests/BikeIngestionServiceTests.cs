@@ -102,6 +102,8 @@ public sealed class BikeIngestionServiceTests
             state = state with { LastAttemptAt = attemptedAt, LastAttemptSucceeded = false };
             return Task.CompletedTask;
         }
+        public Task<IReadOnlyList<HeatmapPoint>> GetHeatmapHistoryAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken ct) =>
+            Task.FromResult<IReadOnlyList<HeatmapPoint>>([]);
         public Task<FeedState> GetFeedStateAsync(CancellationToken ct) => Task.FromResult(state);
         public Task<DateTimeOffset?> GetNextCollectionAtAsync(CancellationToken ct) => Task.FromResult(Next);
         public Task<BikeNetworkSnapshot> GetNetworkSnapshotAsync(CancellationToken ct) => throw new NotSupportedException();

@@ -195,6 +195,46 @@
         }
       }
     },
+    "/api/v1/bikes/heatmap/history": {
+      "get": {
+        "tags": [
+          "Bike Salvador"
+        ],
+        "parameters": [
+          {
+            "name": "hour",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HeatmapHistoryResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/traffic/tiles/{z}/{x}/{y}": {
       "get": {
         "tags": [
@@ -324,6 +364,77 @@
           },
           "lastAttemptSucceeded": {
             "type": "boolean"
+          }
+        }
+      },
+      "HeatmapHistoryResponse": {
+        "required": [
+          "from",
+          "to",
+          "stations"
+        ],
+        "type": "object",
+        "properties": {
+          "from": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "to": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "stations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/HeatmapPoint"
+            }
+          }
+        }
+      },
+      "HeatmapPoint": {
+        "required": [
+          "stationId",
+          "latitude",
+          "longitude",
+          "averageBikes",
+          "averageDocks",
+          "bikeSamples",
+          "dockSamples"
+        ],
+        "type": "object",
+        "properties": {
+          "stationId": {
+            "type": "string"
+          },
+          "latitude": {
+            "type": "number",
+            "format": "double"
+          },
+          "longitude": {
+            "type": "number",
+            "format": "double"
+          },
+          "averageBikes": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "averageDocks": {
+            "type": [
+              "null",
+              "number"
+            ],
+            "format": "double"
+          },
+          "bikeSamples": {
+            "type": "integer",
+            "format": "int32"
+          },
+          "dockSamples": {
+            "type": "integer",
+            "format": "int32"
           }
         }
       },

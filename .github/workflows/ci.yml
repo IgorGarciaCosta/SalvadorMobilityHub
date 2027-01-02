@@ -73,6 +73,14 @@ jobs:
           done
           test "$(curl -s -o /dev/null -w '%{http_code}' "$base/stations/$id/history?from=$from&to=$to&intervalMinutes=3")" = 400
           test "$(curl -s -o /dev/null -w '%{http_code}' "$base/stations/not-existing-station-123abc/history?from=$from&to=$to&intervalMinutes=60")" = 404
+          hour=$(date -u -d '1 hour ago' +%Y-%m-%dT%H:00:00Z)
+          curl --fail --silent "$base/heatmap/history?hour=$hour" | jq -e '
+            (.stations | type == "array") and
+            all(.stations[]; (.bikeSamples > 0 or .dockSamples > 0) and
+              ((.averageBikes == null) == (.bikeSamples == 0)) and
+              ((.averageDocks == null) == (.dockSamples == 0)))
+          '
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$base/heatmap/history?hour=$to")" = 400
           after=$(sql "SELECT md5(COALESCE(string_agg(row_to_json(s)::text, ','), '')) FROM bike_feed_state s; SELECT count(*) FROM bike_station_snapshots;")
           test "$before" = "$after"
           curl --fail --silent http://127.0.0.1:5080/openapi/v1.json | jq -S 'del(.servers)' > /tmp/mobility-schema.json

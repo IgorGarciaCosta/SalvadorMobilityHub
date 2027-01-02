@@ -1,5 +1,6 @@
 import type { HistoryRange } from "./history";
-import { parseNetwork, parseStationHistory } from "./contract";
+import type { HeatmapHistory } from "./heatmap";
+import { parseNetwork, parseStationHistory, parseHeatmapHistory } from "./contract";
 import type { BikeNetwork, StationHistory } from "./types";
 
 const apiBase = (import.meta.env.VITE_API_BASE_URL ?? "").replace(/\/$/, "");
@@ -9,6 +10,15 @@ export async function fetchNetwork(signal: AbortSignal): Promise<BikeNetwork> {
   if (!response.ok)
     throw new Error("Não foi possível carregar os dados de bicicletas.");
   return parseNetwork(await response.json());
+}
+
+export async function fetchHeatmapHistory(hour: string, signal: AbortSignal): Promise<HeatmapHistory> {
+  const params = new URLSearchParams({ hour });
+  const response = await fetch(`${apiBase}/api/v1/bikes/heatmap/history?${params}`, { signal });
+  if (!response.ok) throw new Error("Não foi possível carregar o mapa de calor.");
+  const history = parseHeatmapHistory(await response.json());
+  if (Date.parse(history.from) !== Date.parse(hour)) throw new Error("Horário de histórico inválido.");
+  return history;
 }
 
 export async function fetchStationHistory(stationId: string, range: HistoryRange, signal: AbortSignal): Promise<StationHistory> {

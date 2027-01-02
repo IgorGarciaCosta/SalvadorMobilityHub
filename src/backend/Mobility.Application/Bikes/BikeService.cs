@@ -60,6 +60,20 @@ public sealed class BikeService(IBikeStore store, TimeProvider clock, int freshn
             ExpectedBucketCount(from, to, intervalMinutes), points.Count, points.Sum(p => p.Samples));
     }
 
+    public static readonly TimeSpan HeatmapInterval = TimeSpan.FromHours(1);
+    public static readonly TimeSpan HeatmapRetention = TimeSpan.FromDays(90);
+
+    public async Task<HeatmapHistoryResponse?> GetHeatmapHistoryAsync(DateTimeOffset hour, CancellationToken ct)
+    {
+        var from = hour.ToUniversalTime();
+        var now = clock.GetUtcNow();
+        if (from.UtcTicks % HeatmapInterval.Ticks != 0 || from > now - HeatmapInterval || from < now - HeatmapRetention)
+            return null;
+
+        var to = from + HeatmapInterval;
+        return new(from, to, await store.GetHeatmapHistoryAsync(from, to, ct));
+    }
+
     public static bool IsValidHistoryRange(DateTimeOffset from, DateTimeOffset to, int intervalMinutes) =>
         intervalMinutes is 15 or 60 or 1440 && from < to &&
         to - from <= TimeSpan.FromDays(90) &&

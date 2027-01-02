@@ -186,6 +186,24 @@ public sealed class PostgresBikeStore(MobilityDbContext db) : IBikeStore
             """).ToListAsync(ct);
     }
 
+    public async Task<IReadOnlyList<HeatmapPoint>> GetHeatmapHistoryAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken ct)
+    {
+        // One hourly aggregate for the whole network; disabled services are not valid availability samples.
+        return await db.Database.SqlQuery<HeatmapPoint>($"""
+            SELECT s."Id" AS "StationId", ST_Y(s."Location") AS "Latitude", ST_X(s."Location") AS "Longitude",
+                   AVG(o."Bikes") FILTER (WHERE o."IsRenting")::double precision AS "AverageBikes",
+                   AVG(o."Docks") FILTER (WHERE o."IsReturning")::double precision AS "AverageDocks",
+                   COUNT(*) FILTER (WHERE o."IsRenting")::integer AS "BikeSamples",
+                   COUNT(*) FILTER (WHERE o."IsReturning")::integer AS "DockSamples"
+            FROM bike_station_snapshots o
+            JOIN bike_stations s ON s."Id" = o."StationId"
+            WHERE o."ReportedAt" >= {from} AND o."ReportedAt" < {to}
+              AND o."IsInstalled" AND (o."IsRenting" OR o."IsReturning")
+            GROUP BY s."Id", s."Location"
+            ORDER BY s."Id"
+            """).ToListAsync(ct);
+    }
+
     public Task<DateTimeOffset?> GetNextCollectionAtAsync(CancellationToken ct) =>
         db.FeedStates.AsNoTracking().Where(s => s.Id == FeedId)
             .Select(s => s.NextCollectionAt).SingleOrDefaultAsync(ct);

@@ -189,6 +189,23 @@ public class BikeServiceTests
         Assert.False(BikeService.IsValidHistoryRange(unaligned, unaligned + duration, 15));
     }
 
+    [Fact]
+    public async Task HeatmapUsesCompletedAlignedHoursOnly()
+    {
+        var fake = new FakeStore([], new(null, null, null, false));
+        var service = new BikeService(fake, new FakeClock());
+        var hour = new DateTimeOffset(Now.Year, Now.Month, Now.Day, Now.Hour, 0, 0, TimeSpan.Zero);
+        Assert.Null(await service.GetHeatmapHistoryAsync(hour, default));
+        Assert.Null(await service.GetHeatmapHistoryAsync(hour.AddMinutes(-30), default));
+        Assert.Null(await service.GetHeatmapHistoryAsync(hour.AddDays(-91), default));
+        Assert.Equal(0, fake.HeatmapCalls);
+        var result = await service.GetHeatmapHistoryAsync(hour.AddHours(-1), default);
+        Assert.NotNull(result);
+        Assert.Equal(hour, result.To);
+        Assert.Empty(result.Stations);
+        Assert.Equal(1, fake.HeatmapCalls);
+    }
+
     private sealed class FakeClock : TimeProvider { public override DateTimeOffset GetUtcNow() => Now; }
     private sealed class FakeStore(IReadOnlyList<StationView> stations, FeedState state) : IBikeStore
     {
@@ -219,6 +236,12 @@ public class BikeServiceTests
         {
             HistoryCalls++;
             return Task.FromResult(HistoryPoints);
+        }
+        public int HeatmapCalls { get; private set; }
+        public Task<IReadOnlyList<HeatmapPoint>> GetHeatmapHistoryAsync(DateTimeOffset from, DateTimeOffset to, CancellationToken ct)
+        {
+            HeatmapCalls++;
+            return Task.FromResult<IReadOnlyList<HeatmapPoint>>([]);
         }
         public Task<FeedState> GetFeedStateAsync(CancellationToken ct) => Task.FromResult(state);
         public Task<DateTimeOffset?> GetNextCollectionAtAsync(CancellationToken ct) => Task.FromResult<DateTimeOffset?>(null);

@@ -1,3 +1,4 @@
+import type { HeatmapHistory } from "./heatmap";
 import type { Availability, BikeNetwork, Station, StationHistory, StationHistoryPoint } from "./types";
 
 const availabilityValues = {
@@ -100,6 +101,26 @@ export function parseNetwork(value: unknown): BikeNetwork {
     isStale: boolean(network.isStale),
     generatedAt: date(network.generatedAt),
   };
+}
+
+export function parseHeatmapHistory(value: unknown): HeatmapHistory {
+  const data = record(value);
+  if (!Array.isArray(data.stations)) return invalid();
+  const from = date(data.from), to = date(data.to);
+  if (Date.parse(to) - Date.parse(from) !== 60 * 60_000) return invalid();
+  const ids = new Set<string>();
+  return { from, to, stations: data.stations.map(raw => {
+    const point = record(raw);
+    const stationId = string(point.stationId);
+    const averageBikes = optional(point.averageBikes, value => number(value, 0));
+    const averageDocks = optional(point.averageDocks, value => number(value, 0));
+    const bikeSamples = count(point.bikeSamples), dockSamples = count(point.dockSamples);
+    if (ids.has(stationId) || (averageBikes === null) !== (bikeSamples === 0) ||
+      (averageDocks === null) !== (dockSamples === 0) || bikeSamples + dockSamples === 0) return invalid();
+    ids.add(stationId);
+    return { stationId, latitude: number(point.latitude, -90, 90), longitude: number(point.longitude, -180, 180),
+      averageBikes, averageDocks, bikeSamples, dockSamples };
+  }) };
 }
 
 function parseHistoryPoint(value: unknown): StationHistoryPoint {

@@ -4,6 +4,52 @@
  */
 
 export interface paths {
+    "/api/v1/bikes/heatmap/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: {
+            parameters: {
+                query: {
+                    hour: string;
+                };
+                header?: never;
+                path?: never;
+                cookie?: never;
+            };
+            requestBody?: never;
+            responses: {
+                /** @description OK */
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": components["schemas"]["HeatmapHistoryResponse"];
+                    };
+                };
+                /** @description Bad Request */
+                400: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json": string;
+                    };
+                };
+            };
+        };
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/bikes/network": {
         parameters: {
             query?: never;
@@ -363,6 +409,28 @@ export interface components {
             lastFeedUpdatedAt: null | string;
             /** Format: date-time */
             lastSuccessAt: null | string;
+        };
+        HeatmapHistoryResponse: {
+            /** Format: date-time */
+            from: string;
+            stations: components["schemas"]["HeatmapPoint"][];
+            /** Format: date-time */
+            to: string;
+        };
+        HeatmapPoint: {
+            /** Format: double */
+            averageBikes: null | number;
+            /** Format: double */
+            averageDocks: null | number;
+            /** Format: int32 */
+            bikeSamples: number;
+            /** Format: int32 */
+            dockSamples: number;
+            /** Format: double */
+            latitude: number;
+            /** Format: double */
+            longitude: number;
+            stationId: string;
         };
         NetworkSummary: {
             /** Format: int32 */

@@ -1,5 +1,5 @@
-import { ChevronDown, ChevronUp, LocateFixed, Maximize, RefreshCw, TrafficCone } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { ChevronDown, ChevronUp, LocateFixed, Maximize, RefreshCw, TrafficCone, Flame } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import maplibregl, {
   type GeoJSONSource,
   type Marker,
@@ -13,6 +13,11 @@ import type { Station } from "./types";
 import type { UserLocation } from "./proximity";
 import { attachTrafficLayer, type TrafficStatus } from "../traffic/trafficLayer";
 import { TrafficLegend } from "../traffic/TrafficLegend";
+import { useQuery } from "@tanstack/react-query";
+import { fetchHeatmapHistory } from "./api";
+import { heatmapData, liveHeatmapPoints, historicalHeatmapPoints, type HeatmapMode } from "./heatmap";
+import { addHeatmapLayer, updateHeatmapLayer } from "./heatmapLayer";
+import { HeatmapControls } from "./HeatmapControls";
 
 const empty: FeatureCollection<Point> = {
   type: "FeatureCollection",
@@ -56,6 +61,7 @@ function geoJson(stations: Station[]): FeatureCollection<Point> {
 
 interface Props {
   stations: Station[];
+  allStations: Station[];
   location: UserLocation | null;
   selected: Station | undefined;
   onSelect: (id: string) => void;
@@ -65,7 +71,7 @@ interface Props {
   isFetching: boolean;
 }
 
-export function BikeMap({ stations, selected, onSelect, location, onLocate, locating, onRefresh, isFetching }: Props) {
+export function BikeMap({ stations, allStations, selected, onSelect, location, onLocate, locating, onRefresh, isFetching }: Props) {
   const host = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
   const onSelectRef = useRef(onSelect);
@@ -73,6 +79,21 @@ export function BikeMap({ stations, selected, onSelect, location, onLocate, loca
   const [mapError, setMapError] = useState(false);
   const [legendExpanded, setLegendExpanded] = useState(false);
   const [trafficEnabled, setTrafficEnabled] = useState(false);
+  const [heatmapEnabled, setHeatmapEnabled] = useState(false);
+  const [heatmapMode, setHeatmapMode] = useState<HeatmapMode>("bikes");
+  const [heatmapHour, setHeatmapHour] = useState("now");
+  const [heatmapAsOf, setHeatmapAsOf] = useState(Date.now);
+  const history = useQuery({
+    queryKey: ["availability-heatmap", heatmapHour],
+    queryFn: ({ signal }) => fetchHeatmapHistory(heatmapHour, signal),
+    enabled: heatmapEnabled && heatmapHour !== "now",
+    staleTime: 5 * 60_000,
+    retry: 1,
+  });
+  const heatmap = useMemo(() => heatmapData(heatmapHour === "now"
+    ? liveHeatmapPoints(allStations, heatmapMode)
+    : history.isError || !history.data ? [] : historicalHeatmapPoints(history.data.stations, heatmapMode)),
+    [allStations, heatmapMode, heatmapHour, history.data, history.isError]);
   const [trafficStatus, setTrafficStatus] = useState<TrafficStatus>("loading");
   const trafficCleanup = useRef<(() => void) | null>(null);
   const fitted = useRef(false);
@@ -152,6 +173,7 @@ export function BikeMap({ stations, selected, onSelect, location, onLocate, loca
 
     map.on("render", updateClusters);
     map.on("load", () => {
+      addHeatmapLayer(map);
       map.addSource("stations", { type: "geojson", data: empty, cluster: true, clusterRadius: 44, clusterMaxZoom: 12 });
       map.addLayer({
         id: "station-dot",
@@ -286,6 +308,22 @@ export function BikeMap({ stations, selected, onSelect, location, onLocate, loca
     };
   }, [ready, trafficEnabled]);
 
+  useEffect(() => {
+    if (!ready || !mapRef.current) return;
+    updateHeatmapLayer(mapRef.current, heatmapEnabled, heatmapMode, heatmap.data);
+    mapRef.current.setPaintProperty("station-dot", "circle-opacity", heatmapEnabled ? 0.45 : 1);
+    mapRef.current.setPaintProperty("station-dot", "circle-stroke-opacity", heatmapEnabled ? 0.45 : 1);
+  }, [ready, heatmapEnabled, heatmapMode, heatmap.data]);
+
+  function toggleHeatmap() {
+    if (!heatmapEnabled) {
+      setTrafficEnabled(false);
+      setHeatmapHour("now");
+      setHeatmapAsOf(Date.now());
+    }
+    setHeatmapEnabled(value => !value);
+  }
+
   function fitStations() {
     if (!mapRef.current || stations.length === 0) return;
     const bounds = new maplibregl.LngLatBounds();
@@ -300,7 +338,7 @@ export function BikeMap({ stations, selected, onSelect, location, onLocate, loca
   }
 
   return (
-    <div className="map-frame">
+    <div className={"map-frame" + (heatmapEnabled ? " heatmap-active" : "")}>
       <div
         ref={host}
         className="map-host"
@@ -331,11 +369,20 @@ export function BikeMap({ stations, selected, onSelect, location, onLocate, loca
         )}
         {ready && (
           <button type="button" className="map-tool traffic-toggle" title="Trânsito" aria-label="Trânsito"
-            aria-pressed={trafficEnabled} onClick={() => { setTrafficStatus("loading"); setTrafficEnabled(value => !value); }}>
+            aria-pressed={trafficEnabled} onClick={() => { setHeatmapEnabled(false); setTrafficStatus("loading"); setTrafficEnabled(value => !value); }}>
             <TrafficCone size={19} aria-hidden />
           </button>
         )}
+        {ready && (
+          <button type="button" className="map-tool heatmap-toggle" title="Mapa de calor" aria-label="Mapa de calor"
+            aria-pressed={heatmapEnabled} onClick={toggleHeatmap}>
+            <Flame size={19} aria-hidden />
+          </button>
+        )}
       </div>
+      {heatmapEnabled && <HeatmapControls mode={heatmapMode} onMode={setHeatmapMode} hour={heatmapHour}
+        onHour={setHeatmapHour} asOf={heatmapAsOf} observed={heatmap.observed} positive={heatmap.positive}
+        pending={heatmapHour !== "now" && history.isPending} error={heatmapHour !== "now" && history.isError} />}
       {trafficEnabled && <TrafficLegend status={trafficStatus} />}
       <div className="map-legend">
         {legendExpanded && (

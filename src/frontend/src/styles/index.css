@@ -453,3 +453,41 @@ main { height: auto; display: flex; flex-direction: column; padding: 5px 12px 6p
 @media (max-width: 350px) {
   .history-controls .filters button { padding-inline: 7px; }
 }
+
+/* Availability layers are opt-in and keep the base map unobstructed by default. */
+.map-tools .heatmap-toggle[aria-pressed="true"] { background: #21594d; color: #fff; border-color: #21594d; }
+.heatmap-active .cluster-marker { display: none; }
+.heatmap-controls {
+  position: absolute; top: 9px; left: 62px; z-index: 2;
+  width: 244px; max-width: calc(100% - 120px); box-sizing: border-box;
+  padding: 11px; border: 1px solid #cbd5cc; border-radius: 12px;
+  background: #fffefa; color: var(--ink); display: grid; gap: 8px;
+  box-shadow: 0 2px 8px #17383116;
+}
+.heatmap-controls strong { font-size: 13px; }
+.heatmap-modes { display: grid; grid-template-columns: 1.12fr 1fr; gap: 4px; }
+.heatmap-modes button {
+  display: inline-flex; justify-content: center; align-items: center; gap: 4px;
+  min-width: 0; min-height: 34px; padding: 3px 5px; font: inherit; font-size: 11px;
+  border: 1px solid #cbd5cc; border-radius: 99px; background: #fff; color: var(--ink); cursor: pointer;
+  white-space: nowrap;
+}
+.heatmap-modes button[aria-pressed="true"] { background: #21594d; border-color: #21594d; color: white; }
+.heatmap-modes button:nth-child(2)[aria-pressed="true"] { background: #245683; border-color: #245683; }
+.heatmap-period { display: grid; gap: 4px; min-width: 0; font-size: 10px; color: var(--muted); }
+.heatmap-period select {
+  width: 100%; min-width: 0; min-height: 34px; border-radius: 7px; border: 1px solid #cbd5cc;
+  color: var(--ink); background: white; padding: 3px 5px; font: inherit; font-size: 11px;
+}
+.heatmap-scale { display: grid; gap: 3px; }
+.heatmap-scale i { height: 7px; border-radius: 9px; background: linear-gradient(90deg, #b8e6a2, #54c07b, #007b68, #004e46); }
+.heatmap-scale i[data-mode="docks"] { background: linear-gradient(90deg, #c4edff, #51b7e1, #2368c4, #243d88); }
+.heatmap-scale div { display: flex; justify-content: space-between; font-size: 10px; color: var(--muted); }
+.heatmap-controls small { font-size: 10px; line-height: 1.35; color: var(--muted); }
+@media (max-width: 768px) {
+  .heatmap-controls { left: 58px; top: 7px; padding: 8px; gap: 6px; max-width: calc(100% - 112px); }
+  .heatmap-modes button, .heatmap-period select { min-height: 44px; }
+}
+@media (max-width: 350px) {
+  .heatmap-modes button svg { display: none; }
+}

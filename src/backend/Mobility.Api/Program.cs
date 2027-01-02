@@ -142,6 +142,15 @@ bikes.MapGet("/stations/{id}/history", async Task<Results<Ok<StationHistoryRespo
     return history is null ? TypedResults.NotFound() : TypedResults.Ok(history);
 }).CacheOutput("bike-read");
 
+bikes.MapGet("/heatmap/history", async Task<Results<Ok<HeatmapHistoryResponse>, BadRequest<string>>> (
+    DateTimeOffset hour, BikeService service, CancellationToken ct) =>
+{
+    var history = await service.GetHeatmapHistoryAsync(hour, ct);
+    return history is null
+        ? TypedResults.BadRequest("Choose a completed UTC-aligned hour within the last 90 days.")
+        : TypedResults.Ok(history);
+}).CacheOutput("bike-read");
+
 var traffic = app.MapGroup("/api/v1/traffic").WithTags("Traffic");
 traffic.MapGet("/tiles/{z:int}/{x:int}/{y:int}", async (
     int z, int x, int y, TomTomTrafficClient client, HttpContext context, CancellationToken ct) =>

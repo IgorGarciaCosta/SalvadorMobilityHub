@@ -8,6 +8,7 @@ A full-stack urban mobility dashboard for Salvador, Brazil. The first release tr
 - Optional browser geolocation: center the map on your position, sort stations by straight-line distance, and use rental/return filters to find the nearest suitable station. Location is kept only in browser memory, never sent to the API or stored.
 - Station history: select any station to inspect interactive bike and dock charts for 24 hours, 7 days or 30 days. Missing samples appear as gaps; observed averages, extrema, empty/full samples and coverage describe the collected evidence, not rides or demand.
 - Network metrics and source health distinguish recent, periodic, delayed and failed collection. Rental/return filters show last-known qualifying observations with their timestamps and stale status, never guaranteed real-time availability.
+- Optional availability heatmap for current bikes or free docks, plus observed hourly averages over the previous 24 completed hours. Stale, disabled and missing readings are not counted as available. Color indicates relative geographic concentration, not ride demand; the station list remains accessible.
 - Optional live traffic-flow layer for Salvador: toggle the traffic icon to see TomTom road segments colored by speed relative to normal free-flow conditions. It refreshes every three minutes while visible; no traffic observations are stored.
 - Background ingestion with cancellation, timeout, feed TTL, retry backoff, transactional updates and deduplicated historical snapshots.
 - Backend, database and frontend run with Docker Compose. No paid accounts or API keys are needed to run the bicycle MVP.
@@ -85,6 +86,7 @@ Open http://localhost:5173. Vite proxies /api to port 5080. OpenAPI is available
 - `GET /api/v1/bikes/stations/{id}`: individual station.
 - `GET /api/v1/bikes/summary`: aggregate metrics.
 - `GET /api/v1/bikes/stations/{id}/history?from=2027-01-01T00:00:00Z&to=2027-01-02T00:00:00Z&intervalMinutes=60`: observed average/minimum/maximum bikes and docks, empty/full observation counts, sample totals and bucket coverage. Supports 15/60/1440-minute buckets, at most 90 days and 2,048 buckets. Daily buckets start at midnight in Salvador (03:00 UTC); missing buckets are omitted, and the chart inserts visual gaps. Coverage is the fraction of requested buckets containing observations, not station uptime.
+- `GET /api/v1/bikes/heatmap/history?hour=2027-01-01T10:00:00Z`: one read-only network-wide hourly aggregate (completed UTC-aligned hour within retention). Coordinates, service-specific observed averages and sample counts are returned; no data is invented for missing observations.
 - `GET /api/v1/traffic/tiles/{z}/{x}/{y}`: optional PNG flow tile, restricted to Salvador and zoom levels 10–16. Set the server-only `TomTom__ApiKey` environment variable (or `TOMTOM_API_KEY` for local Compose). Each environment needs its own key. The API returns 503 when not configured and 429 at its request limit; no raw upstream errors or secrets are returned.
 - `GET /health/live` and `GET /health/ready`.
 

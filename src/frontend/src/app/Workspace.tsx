@@ -150,7 +150,7 @@ function MapPanel({ dashboard: d, onSelect, onFilter, onLocate }: {
         <span className="location-status" role="status">{geolocation.message || (location ? `Estações por proximidade · Precisão ±${formatDistance(location.accuracy)}` : "")}</span>
       </div>
       <Suspense fallback={<div className="map-frame" role="status">Carregando mapa...</div>}>
-        <BikeMap stations={d.visibleStations} location={location} selected={d.selected} onSelect={onSelect}
+        <BikeMap stations={d.visibleStations} allStations={d.allStations} location={location} selected={d.selected} onSelect={onSelect}
           onLocate={onLocate} locating={geolocation.status === "loading"}
           onRefresh={() => void d.refetch()} isFetching={d.isFetching} />
       </Suspense>
